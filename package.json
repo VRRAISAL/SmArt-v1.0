@@ -2,6 +2,7 @@
   "name": "smart-v1.0",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "SmArt: greeting cards, banners, shop boards and pictures from your own photos, in 170 languages",
   "scripts": {

@@ -69,3 +69,9 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 
 - [Guides](docs/INDEX.md): how to use everything, AI and agents, API and MCP, how the code is built, tests, licences
 - Tests: `npm test`
+
+## Licence
+
+[MIT](LICENSE), copyright (c) 2026 Vijay Prakash K. You may use, change and sell SmArt, including updates and forks, as long as the copyright and permission notice stays in every copy or substantial part.
+
+Bundled parts from other makers keep their own licences: see [Licences](docs/Licences.md).

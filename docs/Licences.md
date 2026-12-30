@@ -1,5 +1,7 @@
 # Licences
 
+SmArt itself is under the [MIT License](../LICENSE), copyright (c) 2026 Vijay Prakash K. The parts below come from other makers and keep their own licences.
+
 Everything bundled with SmArt may be used in personal and commercial work under these terms.
 
 | Part | Maker | Licence |
