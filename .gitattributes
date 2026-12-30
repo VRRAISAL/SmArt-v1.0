@@ -1,0 +1,4 @@
+* text=auto
+*.bat text eol=crlf
+app/vendor/** -diff linguist-vendored
+lib/anthropic-sdk.mjs -diff linguist-vendored

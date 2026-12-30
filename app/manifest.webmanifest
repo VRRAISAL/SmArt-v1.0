@@ -1,0 +1,1 @@
+{"name":"SmArt studio","short_name":"SmArt","description":"Greeting cards, banners, shop boards and pictures in 170 languages","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#ffffff","theme_color":"#ffffff","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}

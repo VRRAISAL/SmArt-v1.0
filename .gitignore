@@ -1,0 +1,14 @@
+node_modules/
+.env
+*.log
+logs/
+_archive/
+SmArt-Folder/
+# Your own pictures, when you keep them beside the app.
+/[Ii]mages/
+/[Pp]ictures/
+/[Pp]hotos/
+.DS_Store
+Thumbs.db
+# Holds the keys other apps use, and your folder: stays on this computer.
+smart.config.json

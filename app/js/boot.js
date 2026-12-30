@@ -1,0 +1,1 @@
+SmArt.Shell.start().catch(e => { console.error(e); const p = document.querySelector('.boot') || document.body.appendChild(document.createElement('p')); p.className = 'boot'; p.textContent = 'SmArt could not start in this browser. Please update it, or use Chrome, Edge, Firefox or Safari from the last two years.'; });
