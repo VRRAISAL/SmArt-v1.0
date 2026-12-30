@@ -93,10 +93,10 @@
     /* c must already be scaled so one unit is one design pixel; k is device pixels per unit. */
     draw(c, d, k = 1, opt = {}) { S.Text.withFields(d.fields, () => R.paintAll(c, d, k, opt)); },
     paintAll(c, d, k, opt) { c.save(); c.beginPath(); c.rect(0, 0, d.w, d.h); c.clip(); if (!opt.clear && d.bg !== null) R.background(c, d, k); for (const l of d.layers) { if (opt.skip && opt.skip(l)) continue; R.layer(c, l, k, opt.keep); } c.restore(); },
-    /* Loads every font, sticker and code a design needs before it is drawn. */
-    async prepare(d) {
+    /* Loads every font, sticker and code a design needs before it is drawn. False when some lettering is still missing. */
+    async prepare(d, full) {
       const jobs = [], fonts = []; for (const l of d.layers) { if (l.hidden) continue; if (l.kind === 'text') { const t = S.Text.withFields(d.fields, () => S.Text.shown(l)); fonts.push({ font: l.font, weight: l.weight || 400, text: t }); if (l.md) fonts.push({ font: l.font, weight: Math.max(700, (l.weight || 400) + 200), text: t }); } if (l.kind === 'sticker') jobs.push(S.stickerImage(l.name)); if (l.kind === 'flag') jobs.push(S.flagImage(l.code)); if (l.kind === 'qr' && !window.qrcode) jobs.push(S.need('vendor/qrcode.js')); }
-      jobs.push(S.Fonts.ensure(fonts)); await Promise.all(jobs);
+      const all = S.Fonts.ensure(fonts, full); await Promise.all(jobs); return all;
     },
     async canvas(d, scale = 1, opt) { await R.prepare(d); const cv = S.canvas(d.w * scale, d.h * scale), c = cv.getContext('2d'); if (!c) throw new Error('This size is too large for this device.'); c.scale(cv.width / d.w, cv.height / d.h); R.draw(c, d, scale, opt); return cv; },
     /* Where a layer's corners land on the page, after rotation. */

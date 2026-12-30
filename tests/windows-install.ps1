@@ -1,5 +1,5 @@
 # Installs SmArt the way a person does, looks at everything it leaves behind, and removes it again.
-# For a Windows computer that may be changed, such as GitHub's. Phases: install, remove.
+# For a Windows computer that may be changed, such as GitHub's. Phases: install, drive, remove.
 param([Parameter(Mandatory)][string]$Phase, [string]$Setup = '', [string]$Out = 'results')
 $ErrorActionPreference = 'Stop'; New-Item -ItemType Directory -Force $Out | Out-Null; $Out = (Resolve-Path $Out).Path; $script:bad = 0; $script:said = @()
 function Say($t) { $script:said += $t; Write-Host $t }
@@ -28,6 +28,19 @@ if ($Phase -eq 'install') {
   # A newer version over a running one.
   $p = Start-Process $file '/S' -Wait -PassThru; Must ($p.ExitCode -eq 0 -and (Test-Path $exe)) "Installing over the open program works, code $($p.ExitCode)"; Get-Process SmArt -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
   if ($env:GITHUB_ENV) { "SMART_EXE=$exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }; Done
+}
+if ($Phase -eq 'drive') {
+  # The pictures lie on another drive, as with Google Drive, and the installer is started from the Downloads folder.
+  $exe = Join-Path (Split-Path ((Installed).UninstallString -replace '^"([^"]+)".*$', '$1')) 'SmArt.exe'; $aside = "$mine-aside"; Rename-Item $mine $aside; $far = 'R:'; $cloud = Join-Path $env:TEMP 'cloud'; New-Item -ItemType Directory -Force "$cloud\My Drive" | Out-Null; Copy-Item $aside "$cloud\My Drive\SmArt" -Recurse; subst $far $cloud; $there = "$far\My Drive\SmArt\Images"
+  $down = Join-Path $env:TEMP 'down'; New-Item -ItemType Directory -Force $down | Out-Null; $file = Join-Path $down (Split-Path $Setup -Leaf); Copy-Item $Setup $file -Force; if (Test-Path "$env:APPDATA\SmArt") { Rename-Item "$env:APPDATA\SmArt" 'SmArt-aside' }
+  function Ask { Invoke-RestMethod http://localhost:4870/api/hello -Headers @{ 'x-smart-hello' = '1' } }
+  try {
+    $p = Start-Process $file '/S' -Wait -PassThru; $p = Start-Process $exe '--check', "--report=`"$Out\drive`"" -Wait -PassThru; $rep = Get-ChildItem "$Out\drive" -Filter '*.txt' | Select-Object -Last 1; $text = Get-Content $rep.FullName -Raw; Must ($p.ExitCode -eq 0) "Its check ends with code $($p.ExitCode)"; Must ($text.Contains("${there}: saving and reading work")) 'Started from Downloads, it finds the pictures on the other drive by itself'; Must ($text -match '4 pictures') 'All four pictures are there'
+    # The next day the drive is away, as when Google Drive has not started yet.
+    Start-Process $exe | Out-Null; Start-Sleep 5; Get-Process SmArt | Stop-Process -Force; Start-Sleep 1; subst $far /d; Start-Process $exe | Out-Null; $h = $null; foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; try { $h = Ask; break } catch { } }
+    Must ($null -ne $h -and $h.folder.away -and $h.folder.path -eq $there) 'Without the drive SmArt still opens, and knows that the folder is away'; subst $far $cloud; Start-Sleep 1; $h = Ask; Must (-not $h.folder.away) 'When the drive is back, so are the pictures'
+  } catch { Must $false "Stopped: $_" } finally { Get-Process SmArt -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; subst $far /d 2>$null; Rename-Item $aside $mine; if (Test-Path "$env:APPDATA\SmArt-aside") { Remove-Item "$env:APPDATA\SmArt" -Recurse -Force -ErrorAction SilentlyContinue; Rename-Item "$env:APPDATA\SmArt-aside" 'SmArt' } }
+  Done
 }
 if ($Phase -eq 'remove') {
   $r = Installed; $un = $r.UninstallString -replace '^"([^"]+)".*$', '$1'; $dir = Split-Path $un; Start-Process $un '/S' -Wait; foreach ($i in 1..60) { if (-not (Test-Path "$dir\SmArt.exe") -and -not (Installed)) { break }; Start-Sleep -Milliseconds 500 }

@@ -36,8 +36,9 @@ There is no account, no advertising and no counting of users, and we receive not
 
 **VRRAISAL** is the brand of **VRR AI Solutions & Labs LLP**, an Indian technology company that builds private, local-first AI software for businesses, families and creators.
 
-| | |
+| Company | VRR AI Solutions & Labs LLP |
 |---|---|
+| Brand | VRRAISAL |
 | Entity | Limited Liability Partnership, India |
 | Field | AI software, solutions and research |
 | Motto | Innovate · Automate · Elevate |

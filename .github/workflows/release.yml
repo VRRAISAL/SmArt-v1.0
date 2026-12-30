@@ -12,8 +12,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - name: Build the installer
         run: npm ci --no-audit --no-fund && npm run build
@@ -24,6 +24,9 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright && npx playwright install chromium
       - name: Tests of the installed program, the helper and the pages
         run: node --test --test-timeout=300000 tests/desktop.test.mjs tests/helper.test.mjs tests/app.test.mjs
+      - name: Pictures on another drive
+        shell: pwsh
+        run: ./tests/windows-install.ps1 -Phase drive -Setup (Get-Item dist/SmArt-Setup-*.exe).FullName -Out results
       - name: Remove it again
         shell: pwsh
         run: ./tests/windows-install.ps1 -Phase remove -Out results

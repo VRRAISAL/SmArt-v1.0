@@ -17,6 +17,8 @@
   S.wordsTo = (v, tpl) => S.Text.withFields(S.App.doc && S.App.doc.fields, () => S.Text.follow(v, tpl));
 
   /* ---- small parts ---- */
+  /* Small pictures drawn while the lettering was still on its way are drawn again when it is here. */
+  const again = new Set(); S.on('fonts-late', S.debounce(() => { const l = [...again]; again.clear(); for (const b of l) if (b.isConnected) b.again(); }, 400));
   const U = S.ui = {
     btn: (label, on, o = {}) => h('button', { type: 'button', class: 'btn ' + (o.cls || ''), onclick: on, title: o.title, disabled: o.disabled, 'aria-pressed': o.pressed == null ? null : String(o.pressed), 'aria-label': o.aria }, o.icon ? icon(o.icon, o.size || 18) : null, label ? h('span', null, S.t(label)) : null),
     ico: (name, title, on, o = {}) => h('button', { type: 'button', class: 'ico ' + (o.cls || ''), onclick: on, title: S.t(title), 'aria-label': S.t(title), disabled: o.disabled, 'aria-pressed': o.pressed == null ? null : String(o.pressed) }, icon(name, o.size || 20)),
@@ -32,7 +34,7 @@
     empty: (ic, title, text, ...acts) => h('div', { class: 'empty' }, icon(ic, 36), h('strong', null, S.t(title)), text ? h('p', null, S.t(text)) : null, acts.length ? h('div', { class: 'acts' }, acts) : null),
     spin: text => h('div', { class: 'spin', role: 'status' }, h('i'), h('span', null, S.t(text || 'Working'))),
     /* A picture drawn only when it scrolls into view. draw() returns a canvas. */
-    thumb(draw, o = {}) { const b = h(o.tag || 'button', { type: o.tag ? null : 'button', class: 'thumb ' + (o.cls || ''), title: o.title, 'aria-label': o.title, onclick: o.on }), run = async () => { try { const c = await draw(); if (c) { b.classList.add('ready'); b.prepend(c); } } catch (e) { b.classList.add('failed'); } }; if (o.ratio) b.style.aspectRatio = o.ratio; if (o.label) b.append(h('span', { class: 'cap' }, o.label)); S.lazy(b, run); return b; }
+    thumb(draw, o = {}) { const b = h(o.tag || 'button', { type: o.tag ? null : 'button', class: 'thumb ' + (o.cls || ''), title: o.title, 'aria-label': o.title, onclick: o.on }), run = async () => { try { const c = await draw(); if (c) { const old = b.querySelector(':scope > canvas'); if (old) old.remove(); b.classList.add('ready'); b.prepend(c); if (S.Fonts.offline) again.add(b); } } catch (e) { b.classList.add('failed'); } }; if (o.ratio) b.style.aspectRatio = o.ratio; if (o.label) b.append(h('span', { class: 'cap' }, o.label)); b.again = run; S.lazy(b, run); return b; }
   };
   const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { seen.unobserve(e.target); queue.push(e.target._run); pump(); } }, { rootMargin: '260px' }) : null, queue = []; let busyQ = 0;
   /* Thumbnails take turns, so scrolling and typing stay smooth. */
