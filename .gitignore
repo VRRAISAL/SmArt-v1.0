@@ -12,3 +12,5 @@ SmArt-Folder/
 Thumbs.db
 # Holds the keys other apps use, and your folder: stays on this computer.
 smart.config.json
+
+dist/

@@ -29,6 +29,8 @@
       if (!out.includes('Anek Latin')) out.push('Anek Latin');
       return out;
     },
+    /* The family that really draws these letters, and whose weights therefore count: an English name in a Telugu font is set in another one. */
+    lead: (f, text = '') => (f === 'Ramabhadra' && !S.scriptsIn(text).includes('Telu') ? Fonts.stack(f, text)[0] : f),
     css: (f, text) => Fonts.stack(f, text).map(x => `"${x}"`).join(', ') + ', "Nirmala UI", "Noto Sans", "Segoe UI", system-ui, sans-serif',
     ready: (f, w) => state[f + '|' + w] === 'ready',
     /* Resolves when every face the text needs has arrived, or has been given up on. */

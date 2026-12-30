@@ -12,22 +12,28 @@ import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
 
 if (+process.versions.node.split('.')[0] < 20) { console.error('SmArt needs Node.js 20 or newer. Get it from https://nodejs.org and start again.'); process.exit(1); }
-const HERE = path.dirname(fileURLToPath(import.meta.url)), APP = path.join(HERE, 'app'), CONFIG = process.env.SMART_CONFIG || path.join(HERE, 'smart.config.json');
+/* The program, and the folder the person knows: one and the same, except in the desktop program. */
+const HERE = path.dirname(fileURLToPath(import.meta.url)), APP = path.join(HERE, 'app'), HOME = process.env.SMART_HOME || HERE, CONFIG = process.env.SMART_CONFIG || path.join(HERE, 'smart.config.json');
 const args = process.argv.slice(2), flag = n => { const i = args.findIndex(a => a === '--' + n || a.startsWith(`--${n}=`)); return i < 0 ? '' : args[i].includes('=') ? args[i].split('=').slice(1).join('=') : args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : 'yes'; };
 
-/* .env: KEY=value lines. Real environment variables win. */
-try { for (const l of fs.readFileSync(path.join(HERE, '.env'), 'utf8').split(/\r?\n/)) { const m = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(l); if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2'); } } catch (e) { /* no .env is fine */ }
+/* .env: KEY=value lines, first beside the settings, then in the person's folder. Real environment variables win. */
+for (const d of new Set([path.dirname(CONFIG), HOME])) try { for (const l of fs.readFileSync(path.join(d, '.env'), 'utf8').split(/\r?\n/)) { const m = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(l); if (m && m[2] && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2'); } } catch (e) { /* no .env is fine */ }
 const AI = await import('./lib/ai.mjs'), MCP = await import('./lib/mcp.mjs'), STDIO = !!flag('mcp');
 const say = STDIO ? console.error : console.log;
 
 let config = {}; try { config = JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch (e) { /* first run */ }
 /* Nobody has chosen a folder yet: use the picture folder somebody made beside the app, else one of SmArt's own. */
 function beside() {
-  const look = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => !/^[._$]|^desktop\.ini$/i.test(e.name)); } catch (e) { return []; } }, own = path.join(HERE, 'SmArt-Folder'); if (look(own).length) return own;
-  const made = look(HERE).find(e => e.isDirectory() && /^(my )?(images|pictures|photos)$/i.test(e.name)); return made ? path.join(HERE, made.name) : own;
+  const look = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => !/^[._$]|^desktop\.ini$/i.test(e.name)); } catch (e) { return []; } }, own = HOME === HERE || fs.existsSync(path.join(HOME, 'server.mjs')) ? path.join(HOME, 'SmArt-Folder') : HOME; if (own !== HOME && look(own).length) return own;
+  const made = look(HOME).find(e => e.isDirectory() && /^(my )?(images|pictures|photos)$/i.test(e.name)); return made ? path.join(HOME, made.name) : own;
 }
-let ROOT = path.resolve(flag('folder') || process.env.SMART_FOLDER || config.folder || beside()); fs.mkdirSync(ROOT, { recursive: true });
-const TOKEN = crypto.randomBytes(24).toString('base64url'), bridge = new MCP.Bridge(), clients = new MCP.Clients(config.mcp), VERSION = '1.0.0';
+let ROOT = path.resolve(flag('folder') || process.env.SMART_FOLDER || config.folder || beside());
+/* The folder can be away for a while: a USB drive that is not plugged in, Google Drive that is still starting. SmArt opens all the same. */
+const present = make => Promise.race([(async () => { if (make) await fsp.mkdir(ROOT, { recursive: true }); return (await fsp.stat(ROOT)).isDirectory(); })().catch(() => false), new Promise(r => { setTimeout(r, 4000, false).unref(); })]);
+const needFolder = async () => { if (!(await present())) throw new Bad(503, `Your folder cannot be reached now: ${ROOT}. Connect its drive or start Google Drive, or choose another folder.`); }; await present(true);
+/* The desktop program puts its own ways in here. */
+export const desk = { command: 'node', env: null, open: null }, folder = () => ROOT, settings = () => config, keep = () => keepConfig();
+const TOKEN = crypto.randomBytes(24).toString('base64url'), bridge = new MCP.Bridge(), clients = new MCP.Clients(config.mcp), VERSION = '1.0.1';
 const keepConfig = () => fsp.writeFile(CONFIG, JSON.stringify(config, null, 2), { mode: 0o600 }), same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8', pdf: 'application/pdf', woff2: 'font/woff2', wasm: 'application/wasm' };
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -39,11 +45,11 @@ const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i, TRASH = '_SmArt tras
 async function inside(p, forWrite) {
   const parts = String(p || '').split('/').filter(Boolean); if (!parts.length || parts.length > 8) throw new Bad(400, 'That file name is not allowed.');
   for (const s of parts) if (s === '.' || s === '..' || /[\\:*?"<>|\u0000-\u001f]/.test(s) || RESERVED.test(s) || s.length > 180 || /[. ]$/.test(s)) throw new Bad(400, 'That file name is not allowed.');
-  const full = path.join(ROOT, ...parts), real = await fsp.realpath(ROOT); if (forWrite) await fsp.mkdir(path.dirname(full), { recursive: true });
+  await needFolder(); const full = path.join(ROOT, ...parts), real = await fsp.realpath(ROOT); if (forWrite) await fsp.mkdir(path.dirname(full), { recursive: true });
   /* A shortcut inside the folder must not lead out of it. */
   let probe = full; for (;;) { try { const r = await fsp.realpath(probe); if (r !== real && !r.startsWith(real + path.sep)) throw new Bad(403, 'That file is outside the chosen folder.'); break; } catch (e) { if (e instanceof Bad) throw e; const up = path.dirname(probe); if (up === probe) throw new Bad(404, 'That file is not here.'); probe = up; } } return full;
 }
-async function list() { const out = [], walk = async (d, pre, deep) => { let l = []; try { l = await fsp.readdir(d, { withFileTypes: true }); } catch (e) { return; } for (const e of l) { if (out.length > 4000 || /^[._$]|^(node_modules|System Volume Information)$/.test(e.name)) continue; if (e.isDirectory()) { if (deep < 3) await walk(path.join(d, e.name), pre + e.name + '/', deep + 1); } else if (e.isFile()) { try { const s = await fsp.stat(path.join(d, e.name)); out.push({ path: pre + e.name, name: e.name, size: s.size, time: s.mtimeMs }); } catch (x) { /* vanished meanwhile */ } } } }; await walk(ROOT, '', 0); return out; }
+async function list() { await needFolder(); const out = [], walk = async (d, pre, deep) => { let l = []; try { l = await fsp.readdir(d, { withFileTypes: true }); } catch (e) { return; } for (const e of l) { if (out.length > 4000 || /^[._$]|^(node_modules|System Volume Information)$/.test(e.name)) continue; if (e.isDirectory()) { if (deep < 3) await walk(path.join(d, e.name), pre + e.name + '/', deep + 1); } else if (e.isFile()) { try { const s = await fsp.stat(path.join(d, e.name)); out.push({ path: pre + e.name, name: e.name, size: s.size, time: s.mtimeMs }); } catch (x) { /* vanished meanwhile */ } } } }; await walk(ROOT, '', 0); return out; }
 /* Good places to keep pictures: cloud drives that sync by themselves, then the usual folders and the computer's drives.
    With `dir`, the folders inside it, so one can be picked by clicking. */
 async function places(dir) {
@@ -64,13 +70,13 @@ const readJson = async (req, max) => { const b = []; let n = 0; for await (const
 
 async function api(req, res, url) {
   const p = url.pathname, m = req.method, q = url.searchParams;
-  if (p === '/api/hello') { if (req.headers['x-smart-hello'] !== '1') throw new Bad(403, 'Not allowed.'); return send(res, 200, { smart: true, version: '1.0.0', token: TOKEN, folder: { name: path.basename(ROOT), path: ROOT }, ai: await AI.available(), paint: await AI.painters() }); }
+  if (p === '/api/hello') { if (req.headers['x-smart-hello'] !== '1') throw new Bad(403, 'Not allowed.'); return send(res, 200, { smart: true, version: VERSION, token: TOKEN, folder: { name: path.basename(ROOT) || ROOT, path: ROOT, away: !(await present()) }, ai: await AI.available(), paint: await AI.painters() }); }
   /* Other apps come in with their own key, only while the person has switched this on, and only to these two doors. */
   if (p === '/api/v1/run' && m === 'POST') { if (!config.share || !same((req.headers.authorization || '').replace(/^Bearer\s+/i, ''), config.key)) throw new Bad(401, 'This needs the key from SmArt settings, API and MCP.'); const j = await readJson(req, 1e6), t = j.actions ? 'actions' : MCP.TOOLS.some(x => x.name === j.tool) ? j.tool : 'smart_make'; if (!bridge.online) await wake(); const r = await bridge.run(t, j.actions ? { actions: j.actions } : j.input || { request: String(j.request || '') }); return send(res, r.bad ? 422 : 200, r); }
   if (!same(req.headers['x-smart'], TOKEN)) throw new Bad(403, 'Please reload the page.');
   if (p === '/api/jobs' && m === 'GET') return bridge.poll(res);
   if (p === '/api/jobs' && m === 'POST') { const j = await readJson(req, 3e7); bridge.answer(String(j.id), { text: String(j.text || '').slice(0, 60000), image: typeof j.image === 'string' ? j.image : '', files: j.files, bad: !!j.bad }); return send(res, 200, { ok: true }); }
-  if (p === '/api/connect' && m === 'GET') return send(res, 200, { share: !!config.share, key: config.share ? config.key : '', port: server.address().port, script: path.join(HERE, 'server.mjs'), servers: await clients.all() });
+  if (p === '/api/connect' && m === 'GET') return send(res, 200, { share: !!config.share, key: config.share ? config.key : '', port: server.address().port, script: path.join(HERE, 'server.mjs'), command: desk.command, env: desk.env, servers: await clients.all() });
   if (p === '/api/connect' && m === 'POST') { const j = await readJson(req, 1e5); if (typeof j.share === 'boolean') { config.share = j.share; if (j.share && !config.key) config.key = crypto.randomBytes(24).toString('base64url'); } if (j.newKey) config.key = crypto.randomBytes(24).toString('base64url'); if (j.add) { const name = String(j.add.name || '').trim().slice(0, 40); if (!name) throw new Bad(400, 'Give the server a name.'); let url; try { url = MCP.checkUrl(String(j.add.url || '')); } catch (e) { throw new Bad(400, /https/.test(e.message) ? e.message : 'That address is not valid.'); } clients.list = clients.list.filter(s => s.name !== name); clients.list.push(await clients.connect({ name, url, key: String(j.add.key || '').trim(), tools: [] })); } if (j.remove) clients.list = clients.list.filter(s => s.name !== j.remove); if (j.again) for (const s of clients.list) { s.ready = false; s.error = ''; } config.mcp = clients.list.map(({ name, url, key }) => ({ name, url, key })); await keepConfig(); return send(res, 200, { ok: true }); }
   if (p === '/api/mcp/call' && m === 'POST') { const j = await readJson(req, 1e6); try { return send(res, 200, await clients.call(String(j.server), String(j.tool), j.input)); } catch (e) { throw new Bad(502, e.cause ? 'That server could not be reached.' : e.message); } }
   if (p === '/api/folder' && m === 'GET') return send(res, 200, await list());
@@ -97,7 +103,7 @@ async function api(req, res, url) {
 /* MCP over HTTP for apps on this computer. */
 async function mcp(req, res) { if (!config.share || !same((req.headers.authorization || '').replace(/^Bearer\s+/i, ''), config.key)) throw new Bad(401, 'Switch on “Let other apps use SmArt” in settings and use its key.'); if (req.method !== 'POST') { res.setHeader('allow', 'POST'); throw new Bad(405, 'Use POST.'); } const j = await readJson(req, 1e6), list = Array.isArray(j) ? j : [j], out = (await Promise.all(list.map(x => MCP.serve(x, { bridge, version: VERSION, wake })))).filter(Boolean); if (!out.length) { res.writeHead(202); return res.end(); } return send(res, 200, Array.isArray(j) ? out : out[0]); }
 /* Opens SmArt's window when a request comes in and nobody is there to do the work. */
-async function wake() { openPage(`http://localhost:${server.address().port}/`); for (let i = 0; i < 50; i++) { await new Promise(r => setTimeout(r, 500)); if (bridge.online) return; } throw new Error(`Open SmArt first: http://localhost:${server.address().port}/`); }
+async function wake() { if (desk.open) desk.open(); else openPage(`http://localhost:${server.address().port}/`); for (let i = 0; i < 50; i++) { await new Promise(r => setTimeout(r, 500)); if (bridge.online) return; } throw new Error(`Open SmArt first: http://localhost:${server.address().port}/`); }
 function openPage(link) { const [cmd, a] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', link]] : process.platform === 'darwin' ? ['open', [link]] : ['xdg-open', [link]]; try { spawn(cmd, a, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch (e) { /* open the link by hand */ } }
 
 async function page(req, res, url) {
@@ -120,8 +126,13 @@ const start = async () => { const port = await listen(START), link = `http://loc
 /* node server.mjs --mcp : for AI apps that start their tools as a program and talk through its input and output.
    A SmArt that is already open does the work; otherwise this one opens a window when the first request comes. */
 async function stdio() {
-  let own = null; const out = r => { if (r) process.stdout.write(JSON.stringify(r) + '\n'); }, relay = async m => { if (own || !config.share || !config.key) return undefined; try { const r = await fetch(`http://127.0.0.1:${START}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + config.key }, body: JSON.stringify(m), signal: AbortSignal.timeout(200000) }); if (r.status === 202) return null; return r.ok ? await r.json() : undefined; } catch (e) { return undefined; } };
-  const handle = async m => { const r = await relay(m); if (r !== undefined) return out(r); own = own || start(); await own; out(await MCP.serve(m, { bridge, version: VERSION, wake })); };
+  let own = null; const APPFILE = process.env.SMART_APP, out = r => { if (r) process.stdout.write(JSON.stringify(r) + '\n'); }, fresh = async () => { try { return JSON.parse(await fsp.readFile(CONFIG, 'utf8')); } catch (e) { return config; } }, relay = async m => { const c = own ? {} : await fresh(); if (!c.share || !c.key) return undefined; try { const r = await fetch(`http://127.0.0.1:${(APPFILE && c.port) || START}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.key }, body: JSON.stringify(m), signal: AbortSignal.timeout(200000) }); if (r.status === 202) return null; return r.ok ? await r.json() : undefined; } catch (e) { return undefined; } };
+  /* On a computer with the desktop program, that program is opened as soon as there is something to draw. */
+  const viaProgram = async m => {
+    if (m.method !== 'tools/call') return MCP.serve(m, { bridge, version: VERSION, wake }); const say = text => ({ jsonrpc: '2.0', id: m.id ?? null, result: { content: [{ type: 'text', text }], isError: true } }); if (!(await fresh()).share) return say('Open SmArt and switch on “Allow other apps on this computer” under Settings, API and MCP.');
+    const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; try { spawn(APPFILE, [], { stdio: 'ignore', detached: true, env }).on('error', () => {}).unref(); } catch (e) { /* said below */ } for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 600)); const r = await relay(m); if (r !== undefined) return r; } return say('SmArt did not open. Open it and try again.');
+  };
+  const handle = async m => { const r = await relay(m); if (r !== undefined) return out(r); if (APPFILE) return out(await viaProgram(m)); own = own || start(); await own; out(await MCP.serve(m, { bridge, version: VERSION, wake })); };
   let buf = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; let m; try { m = JSON.parse(l); } catch (e) { out({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not valid JSON' } }); continue; } handle(m).catch(e => out({ jsonrpc: '2.0', id: m.id ?? null, error: { code: -32603, message: e.message } })); } }); process.stdin.on('end', () => setTimeout(() => process.exit(0), 200));
 }
 /* Started as a program, and not loaded by another one? Windows may write the same path in different letter case. */

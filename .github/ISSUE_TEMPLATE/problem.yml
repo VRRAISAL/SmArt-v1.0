@@ -1,0 +1,23 @@
+name: Something does not work
+description: Tell us what happened
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read what you write here. Please leave out names, phone numbers, addresses, private pictures and folder paths.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: You find it under Settings, This computer.
+      placeholder: SmArt 1.0.1
+  - type: textarea
+    id: check
+    attributes:
+      label: The report of "Check this computer"
+      description: Optional. Remove folder names before you paste it.

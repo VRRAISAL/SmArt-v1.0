@@ -2,9 +2,12 @@
 
 ## First start
 
-1. Double-click `Start-SmArt.bat`.
+1. Double-click **SmArt** on your desktop.
 2. Choose your country and state. SmArt then knows your festivals, languages and money sign.
-3. Press **My pictures → Change** and choose your folder. Google Drive, OneDrive, Pictures and every drive of the computer are listed; click through to the folder you want. Without a choice, SmArt uses a folder named `Images`, `Pictures` or `Photos` beside the app if you made one, else `SmArt-Folder`.
+3. Press **Check now** on **Home** once. SmArt tries saving, lettering, every file type and the picture sites on your computer and tells you what works. It takes about a minute.
+4. Your pictures: SmArt opens the `Images`, `Pictures` or `Photos` folder that lies beside the installer you used. To take another one, press **My pictures → Change**. Any drive works, also Google Drive and OneDrive. Without such a folder SmArt keeps your files in `Pictures\SmArt`.
+
+If the folder's drive is not connected yet, for example because Google Drive is still starting, SmArt says so and opens it when it is there.
 
 Children, elders or anyone in a hurry can press **Easy mode**: three big steps, no typing needed.
 
@@ -72,6 +75,8 @@ Press **Download** and choose:
 
 For a print shop choose PDF, switch on **Bleed** and **Crop marks**. CMYK is a standard conversion; ask your printer for a proof when a brand colour must be exact.
 
+Downloads go to your Downloads folder and never replace another file. **Print** opens the page as a PDF in the exact size; print it from there.
+
 ## Calendar and family dates
 
 **Calendar** lists the festivals and days of your place. Add birthdays, wedding days and remembrance days, or paste a list; SmArt reminds you on **Home** and makes all cards for the next 31 days in one press. Tap a day to make its card: Republic Day, Independence Day and state days each get their own words. Moon-based dates can differ by a day from your local almanac, so check them before printing a calendar.
@@ -83,6 +88,16 @@ For a print shop choose PDF, switch on **Bleed** and **Crop marks**. CMYK is a s
 - The slider button on **Home** chooses and orders the widgets
 - **Settings → Place and language**: menus in 19 languages; any other of the 170 with a connected AI
 - **Settings → Backup and help**: save your settings in one file and bring them to another computer
+
+## This computer
+
+**Settings → This computer** opens your folder, checks whether everything works, opens the file with the keys for AI services, and offers **Simple graphics** in case the window flickers or stays empty.
+
+To speak instead of typing, press the Windows key and H together in any text box.
+
+## Without installing
+
+SmArt also runs from its source folder: install [Node.js 20 or newer](https://nodejs.org) and double-click `Start-SmArt.bat`. SmArt then opens in your browser. Without Node.js the same file opens a simple mode: designing works, but saving straight into a folder, some photo sources and AI keys do not.
 
 ## Keys
 

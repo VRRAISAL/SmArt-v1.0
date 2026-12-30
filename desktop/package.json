@@ -1,0 +1,14 @@
+{
+  "name": "smart-desktop-build",
+  "version": "1.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Builds the Windows program of SmArt",
+  "scripts": {
+    "stage": "node build.mjs --stage",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "electron-builder": "26.18.0"
+  }
+}

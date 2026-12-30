@@ -11,6 +11,10 @@ import { standIns } from './stand-ins.mjs';
 const raw = (url, headers, method = 'GET') => new Promise((ok, no) => { const u = new URL(url), r = http.request({ host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method, headers }, res => { let b = ''; res.on('data', d => { b += d; }); res.on('end', () => ok({ status: res.statusCode, body: b })); }); r.on('error', no); r.end(); });
 const file = p => '/api/folder/file?path=' + encodeURIComponent(p);
 
+test('every part says the same version', async () => {
+  const read = f => fs.readFile(path.join(HOME, f), 'utf8'), v = JSON.parse(await read('package.json')).version; for (const f of ['server.mjs', 'lib/mcp.mjs', 'app/js/core/util.js']) assert.ok((await read(f)).includes(`'${v}'`), `${f} says another version than ${v}`);
+});
+
 test('files are saved, listed, read back and only moved to the trash', async t => {
   const h = await helper(); t.after(h.stop);
   assert.equal((await h.call(file('దీపావళి/కార్డు 1.png'), { method: 'PUT', body: new Uint8Array([1, 2, 3]) })).status, 200); const l = await (await h.call('/api/folder')).json(); assert.deepEqual(l.map(f => [f.path, f.size]), [['దీపావళి/కార్డు 1.png', 3]]);
@@ -22,6 +26,19 @@ test('a picture folder made beside the app is used by itself', async t => {
   const where = async () => { const h = await helper({ SMART_FOLDER: '' }, [], home), j = await (await h.call('/api/hello', { headers: { 'x-smart-hello': '1' } })).json(), l = await (await h.call('/api/folder')).json(); await h.stop(); return [j.folder.name, l.map(f => f.path)]; };
   assert.deepEqual(await where(), ['SmArt-Folder', []]); await fs.mkdir(path.join(home, 'Images')); await fs.writeFile(path.join(home, 'Images', 'Rose_01.jpg'), 'x'); assert.deepEqual(await where(), ['Images', ['Rose_01.jpg']], 'your own folder, once you made one');
   await fs.writeFile(path.join(home, 'SmArt-Folder', 'kept.png'), 'x'); assert.deepEqual(await where(), ['SmArt-Folder', ['kept.png']], 'a folder already in use stays');
+});
+
+test('a folder that is away does not stop SmArt, and is found again when it is back', async t => {
+  const h = await helper(); t.after(h.stop); const away = h.folder + ' away', hello = async () => (await (await h.call('/api/hello', { headers: { 'x-smart-hello': '1' } })).json()).folder.away; assert.equal(await hello(), false); await fs.writeFile(path.join(h.folder, 'a.png'), 'x'); await fs.rename(h.folder, away);
+  assert.equal(await hello(), true); const r = await h.call('/api/folder'); assert.equal(r.status, 503); assert.match((await r.json()).error, /cannot be reached now/); assert.equal((await h.call(file('b.png'), { method: 'PUT', body: 'x' })).status, 503); await assert.rejects(fs.stat(h.folder), 'it is not made again behind your back');
+  await fs.rename(away, h.folder); assert.equal(await hello(), false); assert.deepEqual((await (await h.call('/api/folder')).json()).map(f => f.path), ['a.png']);
+  const no = await helper({ SMART_FOLDER: path.join(h.folder, 'a.png', 'inside a file') }); t.after(no.stop); assert.equal((await no.call('/')).status, 200, 'the page opens all the same');
+});
+
+test('the desktop program keeps settings apart from your folder', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'smart-desk-')), mine = path.join(dir, 'SmArt v1.0'), own = path.join(dir, 'settings'); t.after(() => fs.rm(dir, { recursive: true, force: true })); await fs.mkdir(path.join(mine, 'Images'), { recursive: true }); await fs.mkdir(own); await fs.writeFile(path.join(mine, '.env'), 'AI_NAME=From my folder\nAI_BASE_URL=http://127.0.0.1:9/v1\nAI_MODEL=m\n'); await fs.writeFile(path.join(own, '.env'), 'AI_NAME=From settings\nAI_MODEL=\n');
+  const h = await helper({ SMART_FOLDER: '', SMART_HOME: mine, SMART_CONFIG: path.join(own, 'smart.config.json') }); t.after(h.stop); const j = await (await h.call('/api/hello', { headers: { 'x-smart-hello': '1' } })).json(); assert.equal(j.folder.path, path.join(mine, 'Images')); assert.deepEqual(j.ai.map(a => a.name), ['From settings']);
+  await h.call('/api/connect', { method: 'POST', body: JSON.stringify({ share: true }) }); assert.deepEqual((await fs.readdir(own)).sort(), ['.env', 'smart.config.json']); assert.deepEqual((await fs.readdir(mine)).sort(), ['.env', 'Images'], 'no keys in your folder');
 });
 
 test('nothing outside the folder and nobody but the page can use it', async t => {

@@ -1,14 +1,22 @@
 {
   "name": "smart-v1.0",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
-  "license": "MIT",
   "type": "module",
   "description": "SmArt: greeting cards, banners, shop boards and pictures from your own photos, in 170 languages",
+  "homepage": "https://www.vrraisal.com",
+  "author": {
+    "name": "VRR AI Solutions & Labs LLP",
+    "url": "https://www.vrraisal.com"
+  },
+  "license": "MIT",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test --test-timeout=120000 tests/helper.test.mjs tests/app.test.mjs",
-    "test:helper": "node --test --test-timeout=60000 tests/helper.test.mjs"
+    "test:helper": "node --test --test-timeout=60000 tests/helper.test.mjs",
+    "test:desktop": "node --test --test-timeout=300000 tests/desktop.test.mjs"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

@@ -40,7 +40,7 @@
   }
 
   /* ---- measuring ---- */
-  function face(l, st, size) { return `${l.italic || st.i ? 'italic ' : ''}${S.Fonts.weight(l.font, st.b ? Math.max(700, (l.weight || 400) + 200) : l.weight || 400)} ${size}px ${l._fam}`; }
+  function face(l, st, size) { return `${l.italic || st.i ? 'italic ' : ''}${S.Fonts.weight(l._lead || l.font, st.b ? Math.max(700, (l.weight || 400) + 200) : l.weight || 400)} ${size}px ${l._fam}`; }
   const EXT = {};                                                        // measured widths by font and word
   function wide(l, st, t) {
     const f = face(l, st, REF), key = f + '\u0001' + t; let e = EXT[key];
@@ -120,7 +120,7 @@
 
   /* Places a text layer in its box. With fit 'box' the size drops until everything fits; otherwise the box grows. */
   function layout(l) {
-    const text = shown(l); l = Object.assign({}, l, { _fam: S.Fonts.css(l.font, text) });
+    const text = shown(l); l = Object.assign({}, l, { _fam: S.Fonts.css(l.font, text), _lead: S.Fonts.lead(l.font, text) });
     const bl = blocks(text, l.md), max = l.size || 40, arc = l.arc ? S.clamp(l.arc, -340, 340) * Math.PI / 180 : 0;
     if (arc) {                                                           // one curved line
       const r = flow(l, [{ kind: 'p', k: 1, runs: [{ t: text.replace(/\s*\n\s*/g, ' '), st: {} }] }], 1e9), L = r.lines[0], th = Math.abs(arc), R = L.w / th;

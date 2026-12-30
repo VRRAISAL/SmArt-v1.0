@@ -1,0 +1,38 @@
+# Builds the Windows installer from this source code, tries it on a real Windows computer and publishes it.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - name: Build the installer
+        run: npm ci --no-audit --no-fund && npm run build
+        working-directory: desktop
+      - name: Install it and look at everything
+        shell: pwsh
+        run: ./tests/windows-install.ps1 -Phase install -Setup (Get-Item dist/SmArt-Setup-*.exe).FullName -Out results
+      - run: npm install --no-save --no-audit --no-fund playwright && npx playwright install chromium
+      - name: Tests of the installed program, the helper and the pages
+        run: node --test --test-timeout=300000 tests/desktop.test.mjs tests/helper.test.mjs tests/app.test.mjs
+      - name: Remove it again
+        shell: pwsh
+        run: ./tests/windows-install.ps1 -Phase remove -Out results
+      - name: Sign a record of where the installer comes from
+        uses: actions/attest-build-provenance@v4
+        with: { subject-path: 'dist/SmArt-Setup-*.exe' }
+      - name: Publish
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' }
+        run: |
+          $sum = (Get-Content dist/SHA256SUMS.txt -Raw).Trim(); $notes = (Get-Content .github/release-notes.md -Raw) + "`n## Checksum (SHA-256)`n`n``````text`n$sum`n```````n"; $notes | Set-Content notes.md -Encoding utf8
+          gh release create $env:TAG (Get-Item dist/SmArt-Setup-*.exe).FullName dist/SHA256SUMS.txt --title "SmArt $env:TAG" --notes-file notes.md
