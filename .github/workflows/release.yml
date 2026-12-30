@@ -17,11 +17,11 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - name: Is this version new?
-        shell: pwsh
+        shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          $tag = 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version; "TAG=$tag" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          gh release view $tag *> $null; if ($LASTEXITCODE -eq 0) { Write-Host "::error::$tag is published already. Raise the version in package.json first."; exit 1 }; exit 0
+          tag="v$(node -p "require('./package.json').version")"; echo "TAG=$tag" >> "$GITHUB_ENV"
+          if gh release view "$tag" > /dev/null 2>&1; then echo "::error::$tag is published already. Raise the version in package.json first."; exit 1; fi
       - name: Build the installer
         run: npm ci --no-audit --no-fund && npm run build
         working-directory: desktop
@@ -43,8 +43,8 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with: { subject-path: 'dist/SmArt-Setup-*.exe' }
       - name: Publish
-        shell: pwsh
+        shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          $sum = (Get-Content dist/SHA256SUMS.txt -Raw).Trim(); $notes = (Get-Content .github/release-notes.md -Raw) + "`n## Checksum (SHA-256)`n`n``````text`n$sum`n```````n"; $notes | Set-Content notes.md -Encoding utf8
-          gh release create $env:TAG (Get-Item dist/SmArt-Setup-*.exe).FullName dist/SHA256SUMS.txt --target ${{ github.sha }} --title "SmArt $env:TAG" --notes-file notes.md
+          { cat .github/release-notes.md; printf '\n## Checksum (SHA-256)\n\n```text\n%s\n```\n' "$(tr -d '\r' < dist/SHA256SUMS.txt)"; } > notes.md
+          gh release create "$TAG" dist/SmArt-Setup-*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "SmArt $TAG" --notes-file notes.md
