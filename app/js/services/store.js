@@ -58,6 +58,8 @@
     async pick() { const h = await window.showDirectoryPicker({ mode: 'readwrite', id: 'smart', startIn: 'pictures' }); cur = realFolder(h); locked = null; files = null; try { await DB.set('kv', 'folder', h); } catch (e) { /* works for this visit only */ } S.emit('folder'); return cur; },
     async reopen() { if (!locked || !(await locked.unlock())) return false; cur = locked; locked = null; files = null; S.emit('folder'); return true; },
     async leave() { await DB.del('kv', 'folder'); locked = null; files = null; cur = S.Helper.on && S.Helper.info.folder ? helperFolder(S.Helper.info.folder) : browserFolder(); S.emit('folder'); },
+    /* Its drive was away: is it back? */
+    async again() { const j = await (await fetch('/api/hello', { headers: { 'x-smart-hello': '1' } })).json(); if (!j.folder || j.folder.away) return false; S.Helper.info.folder = j.folder; if (cur.kind === 'helper') cur = helperFolder(j.folder); files = null; S.emit('folder'); return true; },
     async list(fresh) { if (files && !fresh) return files; const l = await cur.list(); for (const f of l) f.kind = kindOf(f.name); files = l.sort((a, b) => b.time - a.time); return files; },
     images: async fresh => (await F.list(fresh)).filter(f => f.kind === 'image'),
     read: p => cur.read(p),

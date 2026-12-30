@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { helper } from './run-helper.mjs';
@@ -35,6 +36,12 @@ test('slow internet holds nobody up, and lettering that comes late is put in pla
   await ctx.addInitScript(() => { if (!localStorage.getItem('smart.settings')) localStorage.setItem('smart.settings', JSON.stringify({ seen: true, country: 'IN' })); }); const t0 = Date.now(); await p.goto(h.url, { waitUntil: 'commit' }); await p.waitForSelector('#app.ready', { timeout: 15000 }); assert.ok(Date.now() - t0 < 9000, `open after ${Date.now() - t0} ms`);
   const t1 = Date.now(); await p.evaluate(async () => { const { sp, size } = SmArt.Actions.brief({ occ: 'birthday' }); SmArt.App.open(await SmArt.Design.build(sp), { size }); }); assert.ok(Date.now() - t1 < 2500, `a card in ${Date.now() - t1} ms`);
   const look = () => p.evaluate(() => { const c = document.querySelector('.stage canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 40) h = (h * 31 + d[i]) | 0; return h; }); await p.waitForTimeout(400); const before = await look(); assert.equal(await p.evaluate(() => SmArt.Fonts.offline), true); open(); await p.waitForFunction(() => !SmArt.Fonts.offline, null, { timeout: 8000 }); await p.waitForTimeout(700); assert.notEqual(await look(), before, 'the page is drawn again with the right letters');
+});
+
+test('a folder whose drive is away is announced, and comes back by itself', { skip }, async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'smart-drive-')), home = path.join(dir, 'SmArt v1.0'); t.after(() => fs.rm(dir, { recursive: true, force: true })); const { p, faults, run } = await app(t, { env: { SMART_FOLDER: '', SMART_HOME: home } }), box = p.locator('.dialog', { hasText: 'not there at the moment' }); await box.waitFor();
+  await box.locator('.btn', { hasText: 'Later' }).click(); await fs.mkdir(path.join(home, 'Images'), { recursive: true }); await fs.writeFile(path.join(home, 'Images', 'Rose_01.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); await p.locator('.toast', { hasText: 'is back' }).waitFor({ timeout: 9000 });
+  assert.deepEqual(await run(async () => [SmArt.Folder.name, (await SmArt.Folder.images()).map(f => f.name)]), ['Images', ['Rose_01.png']]); assert.deepEqual(faults, []);
 });
 
 test('the assistant understands plain requests without an AI', { skip }, async t => {

@@ -27,9 +27,14 @@ function beside() {
   const look = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => !/^[._$]|^desktop\.ini$/i.test(e.name)); } catch (e) { return []; } }, own = HOME === HERE || fs.existsSync(path.join(HOME, 'server.mjs')) ? path.join(HOME, 'SmArt-Folder') : HOME; if (own !== HOME && look(own).length) return own;
   const made = look(HOME).find(e => e.isDirectory() && /^(my )?(images|pictures|photos)$/i.test(e.name)); return made ? path.join(HOME, made.name) : own;
 }
-let ROOT = path.resolve(flag('folder') || process.env.SMART_FOLDER || config.folder || beside());
-/* The folder can be away for a while: a USB drive that is not plugged in, Google Drive that is still starting. SmArt opens all the same. */
-const present = make => Promise.race([(async () => { if (make) await fsp.mkdir(ROOT, { recursive: true }); return (await fsp.stat(ROOT)).isDirectory(); })().catch(() => false), new Promise(r => { setTimeout(r, 4000, false).unref(); })]);
+const asked = flag('folder') || process.env.SMART_FOLDER, isThere = d => fsp.stat(d).then(s => s.isDirectory(), () => false);
+/* The folder can be away for a while: a USB drive that is not plugged in, Google Drive that is still starting. SmArt opens all the same.
+   While even the home folder is away (blind), nobody can see which picture folder lies in it: that is looked up when it is back. */
+let ROOT = path.resolve(asked || config.folder || beside()), blind = !asked && !config.folder && !(await isThere(HOME));
+const present = make => Promise.race([(async () => {
+  if (blind && await isThere(HOME)) { blind = false; make = true; ROOT = path.resolve(beside()); }
+  if (make && !blind && (asked || !config.folder)) await fsp.mkdir(ROOT, { recursive: true }); return isThere(ROOT);
+})().catch(() => false), new Promise(r => { setTimeout(r, 4000, false).unref(); })]);
 const needFolder = async () => { if (!(await present())) throw new Bad(503, `Your folder cannot be reached now: ${ROOT}. Connect its drive or start Google Drive, or choose another folder.`); }; await present(true);
 /* The desktop program puts its own ways in here. */
 export const desk = { command: 'node', env: null, open: null }, folder = () => ROOT, settings = () => config, keep = () => keepConfig();
@@ -70,7 +75,7 @@ const readJson = async (req, max) => { const b = []; let n = 0; for await (const
 
 async function api(req, res, url) {
   const p = url.pathname, m = req.method, q = url.searchParams;
-  if (p === '/api/hello') { if (req.headers['x-smart-hello'] !== '1') throw new Bad(403, 'Not allowed.'); return send(res, 200, { smart: true, version: VERSION, token: TOKEN, folder: { name: path.basename(ROOT) || ROOT, path: ROOT, away: !(await present()) }, ai: await AI.available(), paint: await AI.painters() }); }
+  if (p === '/api/hello') { if (req.headers['x-smart-hello'] !== '1') throw new Bad(403, 'Not allowed.'); const here = await present(); return send(res, 200, { smart: true, version: VERSION, token: TOKEN, folder: { name: path.basename(ROOT) || ROOT, path: ROOT, away: !here }, ai: await AI.available(), paint: await AI.painters() }); }
   /* Other apps come in with their own key, only while the person has switched this on, and only to these two doors. */
   if (p === '/api/v1/run' && m === 'POST') { if (!config.share || !same((req.headers.authorization || '').replace(/^Bearer\s+/i, ''), config.key)) throw new Bad(401, 'This needs the key from SmArt settings, API and MCP.'); const j = await readJson(req, 1e6), t = j.actions ? 'actions' : MCP.TOOLS.some(x => x.name === j.tool) ? j.tool : 'smart_make'; if (!bridge.online) await wake(); const r = await bridge.run(t, j.actions ? { actions: j.actions } : j.input || { request: String(j.request || '') }); return send(res, r.bad ? 422 : 200, r); }
   if (!same(req.headers['x-smart'], TOKEN)) throw new Bad(403, 'Please reload the page.');
@@ -81,7 +86,7 @@ async function api(req, res, url) {
   if (p === '/api/mcp/call' && m === 'POST') { const j = await readJson(req, 1e6); try { return send(res, 200, await clients.call(String(j.server), String(j.tool), j.input)); } catch (e) { throw new Bad(502, e.cause ? 'That server could not be reached.' : e.message); } }
   if (p === '/api/folder' && m === 'GET') return send(res, 200, await list());
   if (p === '/api/folder/places' && m === 'GET') return send(res, 200, await places(q.get('in')));
-  if (p === '/api/folder/root' && m === 'POST') { const j = await readJson(req, 1e4), dir = String(j.path || '').trim(); if (!path.isAbsolute(dir)) throw new Bad(400, 'Give the full folder path, for example D:\\Pictures\\Shop.'); let s = null; try { s = await fsp.stat(dir); } catch (e) { if (!j.create) throw new Bad(404, 'That folder does not exist.'); await fsp.mkdir(dir, { recursive: true }); } if (s && !s.isDirectory()) throw new Bad(400, 'That is a file, not a folder.'); ROOT = path.resolve(dir); config.folder = ROOT; await keepConfig(); return send(res, 200, { name: path.basename(ROOT) || ROOT, path: ROOT }); }
+  if (p === '/api/folder/root' && m === 'POST') { const j = await readJson(req, 1e4), dir = String(j.path || '').trim(); if (!path.isAbsolute(dir)) throw new Bad(400, 'Give the full folder path, for example D:\\Pictures\\Shop.'); let s = null; try { s = await fsp.stat(dir); } catch (e) { if (!j.create) throw new Bad(404, 'That folder does not exist.'); await fsp.mkdir(dir, { recursive: true }); } if (s && !s.isDirectory()) throw new Bad(400, 'That is a file, not a folder.'); ROOT = path.resolve(dir); blind = false; config.folder = ROOT; await keepConfig(); return send(res, 200, { name: path.basename(ROOT) || ROOT, path: ROOT }); }
   if (p === '/api/folder/exists' && m === 'GET') return send(res, 200, { exists: fs.existsSync(await inside(q.get('path'))) });
   if (p === '/api/folder/file') {
     if (m === 'GET') { const f = await inside(q.get('path')); let s; try { s = await fsp.stat(f); } catch (e) { throw new Bad(404, 'That file is no longer here.'); } if (!s.isFile()) throw new Bad(404, 'That file is no longer here.'); res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': s.size, 'cache-control': 'no-store', 'content-disposition': 'attachment', 'x-content-type-options': 'nosniff' }); return pipeline(fs.createReadStream(f), res); }

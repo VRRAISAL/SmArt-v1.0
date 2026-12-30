@@ -35,6 +35,13 @@ test('a folder that is away does not stop SmArt, and is found again when it is b
   const no = await helper({ SMART_FOLDER: path.join(h.folder, 'a.png', 'inside a file') }); t.after(no.stop); assert.equal((await no.call('/')).status, 200, 'the page opens all the same');
 });
 
+test('when the whole drive is away at the start, your own picture folder is found once it is back', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'smart-drive-')), home = path.join(dir, 'My Drive', 'SmArt v1.0'), h = await helper({ SMART_FOLDER: '', SMART_HOME: home }); t.after(async () => { await h.stop(); await fs.rm(dir, { recursive: true, force: true }); }); const hello = async () => (await (await h.call('/api/hello', { headers: { 'x-smart-hello': '1' } })).json()).folder;
+  assert.equal((await hello()).away, true); assert.equal((await h.call(file('b.png'), { method: 'PUT', body: 'x' })).status, 503); assert.deepEqual(await fs.readdir(dir), [], 'nothing is made in its place');
+  await fs.mkdir(path.join(home, 'Images'), { recursive: true }); await fs.writeFile(path.join(home, 'server.mjs'), ''); await fs.writeFile(path.join(home, 'Images', 'Rose_01.jpg'), 'x'); assert.deepEqual(await hello(), { name: 'Images', path: path.join(home, 'Images'), away: false }); assert.deepEqual((await (await h.call('/api/folder')).json()).map(f => f.path), ['Rose_01.jpg']);
+  assert.equal((await h.call(file('b.png'), { method: 'PUT', body: 'x' })).status, 200); assert.deepEqual((await fs.readdir(path.join(home, 'Images'))).sort(), ['Rose_01.jpg', 'b.png']);
+});
+
 test('the desktop program keeps settings apart from your folder', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'smart-desk-')), mine = path.join(dir, 'SmArt v1.0'), own = path.join(dir, 'settings'); t.after(() => fs.rm(dir, { recursive: true, force: true })); await fs.mkdir(path.join(mine, 'Images'), { recursive: true }); await fs.mkdir(own); await fs.writeFile(path.join(mine, '.env'), 'AI_NAME=From my folder\nAI_BASE_URL=http://127.0.0.1:9/v1\nAI_MODEL=m\n'); await fs.writeFile(path.join(own, '.env'), 'AI_NAME=From settings\nAI_MODEL=\n');
   const h = await helper({ SMART_FOLDER: '', SMART_HOME: mine, SMART_CONFIG: path.join(own, 'smart.config.json') }); t.after(h.stop); const j = await (await h.call('/api/hello', { headers: { 'x-smart-hello': '1' } })).json(); assert.equal(j.folder.path, path.join(mine, 'Images')); assert.deepEqual(j.ai.map(a => a.name), ['From settings']);

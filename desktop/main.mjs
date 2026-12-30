@@ -31,23 +31,36 @@ if (!CHECK && !app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => front());
 
 /* ---- the folder the person knows: the one this program was installed from, or one like it ---- */
-const isDir = d => { try { return fs.statSync(d).isDirectory(); } catch (e) { return false; } }, PICTURES = /^(my )?(images|pictures|photos)$/i;
+const isDir = d => { try { return fs.statSync(d).isDirectory(); } catch (e) { return false; } }, PICTURES = /^(my )?(images|pictures|photos)$/i, LETTERS = 'CDEFGHIJKLMNOPQRSTUVWXYZ';
 const like = d => fs.existsSync(path.join(d, 'Start-SmArt.bat')) || (/^smart/i.test(path.basename(d)) && fs.readdirSync(d).some(n => PICTURES.test(n)));
 const noted = () => { try { return fs.readFileSync(path.join(process.resourcesPath, 'home.txt'), 'utf16le').replace(/^\uFEFF/, '').trim(); } catch (e) { return ''; } };
 async function look() {
-  const h = os.homedir(), at = [...(WIN ? [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].flatMap(c => [`${c}:\\My Drive`, `${c}:\\`]) : []), ...['My Drive', 'Google Drive', 'OneDrive', 'Desktop', 'Documents', 'Downloads', 'Pictures'].map(n => path.join(h, n))], found = [];
+  const h = os.homedir(), at = [...(WIN ? [...LETTERS].flatMap(c => [`${c}:\\My Drive`, `${c}:\\`]) : []), ...['My Drive', 'Google Drive', 'OneDrive', 'Desktop', 'Documents', 'Downloads', 'Pictures'].map(n => path.join(h, n))], found = [];
   await Promise.race([Promise.all(at.map(async d => { for (const e of await fsp.readdir(d, { withFileTypes: true }).catch(() => [])) if (e.isDirectory() && /^smart/i.test(e.name)) try { const p = path.join(d, e.name); if (like(p)) found.push(p); } catch (x) { /* not ours to read */ } })), new Promise(r => { setTimeout(r, 3000); })]);
   /* More than one: the one with pictures, and of those the one that was used last. */
   const worth = p => { let t = 0; for (const n of fs.readdirSync(p)) if (PICTURES.test(n)) t = Math.max(t, fs.statSync(path.join(p, n)).mtimeMs); return t; };
   return found.map(p => { try { return [worth(p), p]; } catch (e) { return [-1, p]; } }).sort((a, b) => b[0] - a[0] || a[1].localeCompare(b[1])).map(x => x[1])[0];
 }
+/* The same folder under another drive letter, as happens with USB drives. */
+async function moved(was) {
+  const rest = was.slice(path.parse(was).root.length); let now = ''; if (!WIN || !rest) return now;
+  await Promise.race([Promise.all([...LETTERS].map(async c => { const p = `${c}:\\${rest}`; try { if (!now && (await fsp.stat(p)).isDirectory() && like(p)) now = p; } catch (e) { /* not there */ } })), new Promise(r => { setTimeout(r, 3000); })]);
+  if (now && config.folder && config.folder.toLowerCase().startsWith(was.toLowerCase() + path.sep)) { config.folder = now + config.folder.slice(was.length); fs.writeFileSync(CONFIG, JSON.stringify(config, null, 2), { mode: 0o600 }); }
+  return now;
+}
 async function findHome() {
   const g = given('home') || process.env.SMART_HOME, t = noted(), good = d => { try { return !!d && isDir(d) && like(d); } catch (e) { return false; } }; if (g) return path.resolve(g);
   /* Installed again from another folder: that one counts from now on. */
   if (t && t !== config.noted) { config.noted = t; if (good(t)) return t; }
-  /* Its drive may only be away for the moment; a folder that was renamed is looked for. */
-  if (config.home && (isDir(config.home) || !isDir(path.parse(config.home).root))) return config.home;
-  return (good(t) && t) || (await look().catch(() => '')) || path.join(app.getPath('pictures'), 'SmArt');
+  /* Its drive may only be away for the moment, and Google Drive shows its drive a little before its folders. */
+  if (config.home) for (let i = 0; i < 10; i++) {
+    if (isDir(config.home)) return config.home;
+    if (!isDir(path.parse(config.home).root)) return (await moved(config.home)) || config.home;
+    await new Promise(r => { setTimeout(r, 300); });
+  }
+  /* A folder that was renamed is looked for. */
+  const found = (good(t) && t) || (await look().catch(() => '')); if (found) return found;
+  const own = path.join(app.getPath('pictures'), 'SmArt'); try { fs.mkdirSync(own, { recursive: true }); } catch (e) { log(e); } return own;
 }
 
 const home = await findHome(); process.env.SMART_CONFIG = CONFIG; process.env.SMART_HOME = home;
