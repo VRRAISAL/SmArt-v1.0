@@ -1,12 +1,13 @@
 # Builds the Windows installer from this source code, tries it on a real Windows computer and publishes it.
+# To start it: Actions, Release, Run workflow. The version is the one in package.json.
 name: Release
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: write
   id-token: write
   attestations: write
+concurrency: release
 jobs:
   windows:
     runs-on: windows-latest
@@ -15,6 +16,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
+      - name: Is this version new?
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $tag = 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version; "TAG=$tag" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          gh release view $tag *> $null; if ($LASTEXITCODE -eq 0) { Write-Host "::error::$tag is published already. Raise the version in package.json first."; exit 1 }; exit 0
       - name: Build the installer
         run: npm ci --no-audit --no-fund && npm run build
         working-directory: desktop
@@ -22,8 +29,10 @@ jobs:
         shell: pwsh
         run: ./tests/windows-install.ps1 -Phase install -Setup (Get-Item dist/SmArt-Setup-*.exe).FullName -Out results
       - run: npm install --no-save --no-audit --no-fund playwright && npx playwright install chromium
-      - name: Tests of the installed program, the helper and the pages
-        run: node --test --test-timeout=300000 tests/desktop.test.mjs tests/helper.test.mjs tests/app.test.mjs
+      - name: Tests of the installed program
+        run: node --test --test-timeout=300000 tests/desktop.test.mjs
+      - name: Tests of the helper and the pages
+        run: node --test --test-timeout=240000 tests/helper.test.mjs tests/app.test.mjs
       - name: Pictures on another drive
         shell: pwsh
         run: ./tests/windows-install.ps1 -Phase drive -Setup (Get-Item dist/SmArt-Setup-*.exe).FullName -Out results
@@ -35,7 +44,7 @@ jobs:
         with: { subject-path: 'dist/SmArt-Setup-*.exe' }
       - name: Publish
         shell: pwsh
-        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' }
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           $sum = (Get-Content dist/SHA256SUMS.txt -Raw).Trim(); $notes = (Get-Content .github/release-notes.md -Raw) + "`n## Checksum (SHA-256)`n`n``````text`n$sum`n```````n"; $notes | Set-Content notes.md -Encoding utf8
-          gh release create $env:TAG (Get-Item dist/SmArt-Setup-*.exe).FullName dist/SHA256SUMS.txt --title "SmArt $env:TAG" --notes-file notes.md
+          gh release create $env:TAG (Get-Item dist/SmArt-Setup-*.exe).FullName dist/SHA256SUMS.txt --target ${{ github.sha }} --title "SmArt $env:TAG" --notes-file notes.md
