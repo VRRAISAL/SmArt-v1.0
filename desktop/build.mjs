@@ -25,7 +25,7 @@ await build({
     electronFuses: { runAsNode: true, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, grantFileProtocolExtraPrivileges: false },
     win: { icon: path.join(HERE, 'icon.ico'), artifactName: 'SmArt-Setup-${version}.${ext}', requestedExecutionLevel: 'asInvoker' },
     /* One double-click, no questions, no administrator: for this person only, with a shortcut on the desktop and in the Start menu. */
-    nsis: { oneClick: true, perMachine: false, createDesktopShortcut: 'always', createStartMenuShortcut: true, shortcutName: 'SmArt', uninstallDisplayName: 'SmArt', runAfterFinish: true, deleteAppDataOnUninstall: false, installerIcon: path.join(HERE, 'icon.ico'), uninstallerIcon: path.join(HERE, 'icon.ico'), include: path.join(HERE, 'installer.nsh'), differentialPackage: false }
+    nsis: { oneClick: true, perMachine: false, createDesktopShortcut: 'always', createStartMenuShortcut: true, shortcutName: 'SmArt', uninstallDisplayName: 'SmArt', runAfterFinish: true, deleteAppDataOnUninstall: false, installerIcon: path.join(HERE, 'icon.ico'), uninstallerIcon: path.join(HERE, 'icon.ico'), include: path.join(HERE, 'installer.nsh'), differentialPackage: false, packElevateHelper: false }
   }
 });
 const file = `SmArt-Setup-${version}.exe`, data = await fs.readFile(path.join(DIST, file)), sum = crypto.createHash('sha256').update(data).digest('hex');

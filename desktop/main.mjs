@@ -37,7 +37,9 @@ const noted = () => { try { return fs.readFileSync(path.join(process.resourcesPa
 async function look() {
   const h = os.homedir(), at = [...(WIN ? [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].flatMap(c => [`${c}:\\My Drive`, `${c}:\\`]) : []), ...['My Drive', 'Google Drive', 'OneDrive', 'Desktop', 'Documents', 'Downloads', 'Pictures'].map(n => path.join(h, n))], found = [];
   await Promise.race([Promise.all(at.map(async d => { for (const e of await fsp.readdir(d, { withFileTypes: true }).catch(() => [])) if (e.isDirectory() && /^smart/i.test(e.name)) try { const p = path.join(d, e.name); if (like(p)) found.push(p); } catch (x) { /* not ours to read */ } })), new Promise(r => { setTimeout(r, 3000); })]);
-  return found.sort((a, b) => (fs.readdirSync(b).some(n => PICTURES.test(n)) ? 1 : 0) - (fs.readdirSync(a).some(n => PICTURES.test(n)) ? 1 : 0))[0];
+  /* More than one: the one with pictures, and of those the one that was used last. */
+  const worth = p => { let t = 0; for (const n of fs.readdirSync(p)) if (PICTURES.test(n)) t = Math.max(t, fs.statSync(path.join(p, n)).mtimeMs); return t; };
+  return found.map(p => { try { return [worth(p), p]; } catch (e) { return [-1, p]; } }).sort((a, b) => b[0] - a[0] || a[1].localeCompare(b[1])).map(x => x[1])[0];
 }
 async function findHome() {
   const g = given('home') || process.env.SMART_HOME, t = noted(), good = d => { try { return !!d && isDir(d) && like(d); } catch (e) { return false; } }; if (g) return path.resolve(g);
