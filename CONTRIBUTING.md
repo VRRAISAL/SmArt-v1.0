@@ -1,6 +1,6 @@
 # Taking part
 
-- **A problem or an idea**: open an [issue](https://github.com/vijayrev-k/SmArt-v1.0/issues/new/choose). Please leave out private pictures, names and numbers.
+- **A problem or an idea**: open an [issue](https://github.com/VRRAISAL/SmArt-v1.0/issues/new/choose). Please leave out private pictures, names and numbers.
 - **A security problem**: never in an issue. See [SECURITY.md](SECURITY.md).
 - **A change**: fork the project, change it, run the tests and open a pull request to `main`.
 
