@@ -13,6 +13,7 @@ const file = p => '/api/folder/file?path=' + encodeURIComponent(p);
 
 test('every part says the same version', async () => {
   const read = f => fs.readFile(path.join(HOME, f), 'utf8'), v = JSON.parse(await read('package.json')).version; for (const f of ['server.mjs', 'lib/mcp.mjs', 'app/js/core/util.js']) assert.ok((await read(f)).includes(`'${v}'`), `${f} says another version than ${v}`);
+  for (const f of ['desktop/package.json', 'desktop/package-lock.json']) assert.equal(JSON.parse(await read(f)).version, v, f); for (const f of ['README.md', 'SECURITY.md']) for (const m of (await read(f)).matchAll(/SmArt-Setup-([\d.]+)\.exe/g)) assert.equal(m[1], v, `${f} names another installer`);
 });
 
 test('files are saved, listed, read back and only moved to the trash', async t => {

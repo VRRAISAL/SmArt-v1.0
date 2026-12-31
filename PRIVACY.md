@@ -11,7 +11,7 @@ Your pictures and designs, the names and dates of your family and customers, you
 | When | What is sent | To whom |
 |---|---|---|
 | SmArt shows lettering | The names of the typefaces | Google Fonts |
-| You search for pictures or quotes | The words you search for | The picture sites listed under **Settings → Picture sources** |
+| You search for pictures or quotes | The words you search for | The picture sites listed under **Settings → Picture sources**. As their rules ask, Wikipedia and Wikimedia also see that SmArt is asking, with our website as its contact. They see nothing about you |
 | You connect an AI and ask it something | Your question and the texts of the open design. A picture only if you attach one or ask the AI to look at the design | The AI service you chose, under its own privacy rules. An AI on your own computer sends nothing out |
 | You add a tool server (MCP) | What its tool needs. SmArt shows it and asks first when the tool can change something | That server |
 

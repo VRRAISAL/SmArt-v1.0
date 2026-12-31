@@ -1,6 +1,6 @@
 {
   "name": "smart-desktop-build",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "Builds the Windows program of SmArt",

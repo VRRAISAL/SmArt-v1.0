@@ -6,7 +6,7 @@
 
 ## Install on Windows
 
-1. Open **[Releases](../../releases/latest)** and download `SmArt-Setup-1.0.1.exe`.
+1. Open **[Releases](../../releases/latest)** and download `SmArt-Setup-1.0.2.exe`.
 2. Double-click it. It installs without questions, puts a shortcut on your desktop and opens SmArt.
 
 It needs Windows 10 or 11 (64-bit) and no administrator rights. The installer does not carry a Windows code signature yet, so Windows may show "Windows protected your PC". Compare its [checksum](SECURITY.md#check-your-download), then choose **More info → Run anyway**.

@@ -11,13 +11,13 @@ The latest release is the one that gets repairs.
 Every release lists the SHA-256 checksum of its installer. In PowerShell:
 
 ```powershell
-Get-FileHash .\SmArt-Setup-1.0.1.exe
+Get-FileHash .\SmArt-Setup-1.0.2.exe
 ```
 
 The result must match the line in `SHA256SUMS.txt`. The installer is built from this source code by GitHub, and GitHub keeps a signed record of that:
 
 ```powershell
-gh attestation verify .\SmArt-Setup-1.0.1.exe --repo vijayrev-k/SmArt-v1.0
+gh attestation verify .\SmArt-Setup-1.0.2.exe --repo vijayrev-k/SmArt-v1.0
 ```
 
 It does not carry a Windows code signature yet, so Windows may show "Windows protected your PC". If the checksum is right, choose **More info → Run anyway**.

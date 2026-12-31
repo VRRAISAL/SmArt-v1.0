@@ -19,7 +19,7 @@ No test needs a key or the internet: `tests/stand-ins.mjs` pretends to be the AI
 | File | What it checks |
 |---|---|
 | `tests/helper.test.mjs` | Saving, reading and trashing files; your own picture folder; a folder whose drive is away at the start or later; refusing everything outside the folder and every stranger; Claude, other AIs and picture makers; API and MCP in both directions |
-| `tests/app.test.mjs` | Editing, undo, looks, sizes, saving and reopening; the assistant with and without an AI; all 214 occasions; the names of days and a 12-page calendar; every file type; cut-out, art and camera effects; phone, dark theme, right-to-left menus; internet that answers late or never |
+| `tests/app.test.mjs` | Editing, undo, looks, sizes, saving and reopening; the assistant with and without an AI; all 214 occasions; the names of days and a 12-page calendar; every file type; cut-out, art and camera effects; phone, dark theme, right-to-left menus; internet that answers late or never; picture sites that are busy |
 | `tests/desktop.test.mjs` | The Windows program: locked-in window, downloads, printing, restart, a busy port, other AI apps, its own check, and that it contacts nobody but Google Fonts when it opens |
 | `tests/windows-install.ps1` | Installing, both shortcuts, opening your folder by itself, installing over a running SmArt, pictures on a drive that is away for a while or gets another letter, removing it without touching pictures |
 
