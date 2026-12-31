@@ -12,6 +12,8 @@ Your pictures and designs, the names and dates of your family and customers, you
 |---|---|---|
 | SmArt shows lettering | The names of the typefaces | Google Fonts |
 | You search for pictures or quotes | The words you search for | The picture sites listed under **Settings → Picture sources**. As their rules ask, Wikipedia and Wikimedia also see that SmArt is asking, with our website as its contact. They see nothing about you |
+| You use **Web search** | The words you search for, your filters and the language set there, and a country only if you chose one | The search engine you chose. It shows its own page and may set cookies. In the Windows program these are kept apart from everything else and forgotten when SmArt closes, unless you ask it to remember them |
+| You bring in a picture by its address | That address | The website the picture lies on |
 | You connect an AI and ask it something | Your question and the texts of the open design. A picture only if you attach one or ask the AI to look at the design | The AI service you chose, under its own privacy rules. An AI on your own computer sends nothing out |
 | You add a tool server (MCP) | What its tool needs. SmArt shows it and asks first when the tool can change something | That server |
 
@@ -20,6 +22,7 @@ As with every website, these services also see your internet address. Everything
 ## Good to know
 
 - If your folder is in Google Drive, OneDrive or Dropbox, that service copies your files under your own account.
+- The last twelve words you looked for on the web stay on your computer. **Forget these words** removes them, and **Settings → Picture sources** also removes what the web pages kept.
 - Keys are kept as plain text in SmArt's settings on your computer. Whoever can use your Windows account can read them.
 - **Check this computer** writes its report into your folder. Nobody receives it.
 - SmArt asks for no data about children. Names and dates you type stay on your computer.

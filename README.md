@@ -18,6 +18,7 @@ Tip: put the installer into the folder that holds your `Images` folder and start
 - **Cards and posters** for 214 occasions, for every age, with festival dates for your country and state
 - **Boards and print**: shop boards for 105 kinds of business, visiting and ID cards, signs, 12-page wall calendars
 - **Pictures**: search free pictures online, remove backgrounds, turn photos into art, change a year or name inside a picture
+- **Web search**: Google, Bing, DuckDuckGo and 18 more search engines in one tab, one at a time or all together. In the Windows program they open beside your design, and one click brings a picture over
 - **One change, everywhere**: change the year, name, place or date once and the whole design follows
 - **91 sizes and 12 file types**, all at once if you like: PNG, JPEG, WebP, AVIF, GIF, TIFF, PSD, PDF, SVG, video and more
 - **Assistant**: ask in plain words. It works without internet; connect an AI of your choice if you want more
@@ -28,7 +29,7 @@ The [user guide](docs/User-Guide.md) explains everything step by step.
 
 ## Your data stays yours
 
-There is no account, no advertising and no counting of users, and we receive nothing from SmArt. It goes online only for lettering, for pictures you search, and for an AI you connect. Details: [Privacy](PRIVACY.md) and [Security](SECURITY.md).
+There is no account, no advertising and no counting of users, and we receive nothing from SmArt. It goes online only for lettering, for what you search, and for an AI you connect. Details: [Privacy](PRIVACY.md) and [Security](SECURITY.md).
 
 ## Company
 

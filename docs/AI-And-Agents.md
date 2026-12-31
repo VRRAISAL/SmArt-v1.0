@@ -7,6 +7,7 @@ The assistant works offline and free. It understands requests such as:
 - "Diwali card in Telugu for Lakshmi Stores with 20% off"
 - "change the year to 2028", "make it gold", "translate to Hindi"
 - "find photos of the Taj Mahal", "quote images about success"
+- "search Google for lotus pictures", "find rangoli videos on Bing", "search all my engines for kolam designs"
 - "shop board for a bakery named Sweet Corner 10x4 feet"
 - "download all sizes", "save as PDF"
 

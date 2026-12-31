@@ -1,6 +1,8 @@
 /* The SmArt helper: shows the app, keeps files in one folder, fetches pictures that web pages may not read,
    and talks to the AI you chose. It listens on this computer only. */
 import http from 'node:http';
+import net from 'node:net';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -38,7 +40,7 @@ const present = make => Promise.race([(async () => {
 const needFolder = async () => { if (!(await present())) throw new Bad(503, `Your folder cannot be reached now: ${ROOT}. Connect its drive or start Google Drive, or choose another folder.`); }; await present(true);
 /* The desktop program puts its own ways in here. */
 export const desk = { command: 'node', env: null, open: null }, folder = () => ROOT, settings = () => config, keep = () => keepConfig();
-const TOKEN = crypto.randomBytes(24).toString('base64url'), bridge = new MCP.Bridge(), clients = new MCP.Clients(config.mcp), VERSION = '1.0.2';
+const TOKEN = crypto.randomBytes(24).toString('base64url'), bridge = new MCP.Bridge(), clients = new MCP.Clients(config.mcp), VERSION = '1.0.1';
 const keepConfig = () => fsp.writeFile(CONFIG, JSON.stringify(config, null, 2), { mode: 0o600 }), same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8', pdf: 'application/pdf', woff2: 'font/woff2', wasm: 'application/wasm' };
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -69,7 +71,53 @@ const limited = max => { let n = 0; return new Transform({ transform(c, _, cb) {
 /* ---- pictures from known sources only ---- */
 const PICTURE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'commons.wikimedia.org', 'api.openverse.org', 'live.staticflickr.com', 'staticflickr.com', 'images.pexels.com', 'cdn.pixabay.com', 'pixabay.com', 'images.unsplash.com', 'inaturalist-open-data.s3.amazonaws.com', 'static.inaturalist.org', 'www.artic.edu', 'openaccess-cdn.clevelandart.org', 'images.metmuseum.org', 'images-assets.nasa.gov', 'cdn.stocksnap.io', 'images.rawpixel.com', 'upload.wikipedia.org'];
 const allowed = u => u.protocol === 'https:' && !u.port && !u.username && PICTURE_HOSTS.some(h => u.hostname === h || (h === 'staticflickr.com' && u.hostname.endsWith('.' + h)));
-async function picture(raw, res) { let u; try { u = new URL(raw); } catch (e) { throw new Bad(400, 'That address is not valid.'); } for (let hop = 0; hop < 4; hop++) { if (!allowed(u)) throw new Bad(403, 'Pictures can only come from the listed sources.'); let r; try { r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': `SmArt/${VERSION} (https://www.vrraisal.com)`, accept: 'image/*' }, signal: AbortSignal.timeout(30000) }); } catch (e) { throw new Bad(502, 'That picture could not be downloaded.'); } if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u); continue; } const type = (r.headers.get('content-type') || '').split(';')[0]; if (!r.ok) throw new Bad(r.status === 429 ? 429 : 502, 'That picture could not be downloaded.'); if (!/^image\/(png|jpe?g|webp|gif|avif|bmp)$/.test(type)) throw new Bad(415, 'That address is not a picture.'); res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' }); return pipeline(Readable.fromWeb(r.body), limited(6e7), res); } throw new Bad(502, 'That picture moved too often.'); }
+/* A picture a person points at may lie on any public website, but never on this computer or its network: https only, a real name, and every
+   address behind it public. Because the certificate must fit the name, a name that changes its address in between leads nowhere. */
+const PRIVATE = new net.BlockList(); for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) PRIVATE.addSubnet(a, n, 'ipv4');
+const isPublic = a => (net.isIPv4(a) ? !PRIVATE.check(a) : /^[23][0-9a-f]{3}:/i.test(a) && !/^(2001:0{0,3}:|2001:0?db8:|2002:)/i.test(a));
+async function outside(u) {
+  const h = u.hostname; if (u.protocol !== 'https:' || u.port || u.username || u.password || net.isIP(h.replace(/^\[|\]$/g, '')) || !/\.[a-z][a-z0-9-]*[a-z0-9]$/i.test(h) || /\.(local|localhost|internal|intranet|lan|home|corp|test|invalid|example|onion|arpa)$/i.test(h)) return false;
+  /* Some offices let only their proxy look up names. The desktop program goes through it, so there an unknown name may still be reached. */
+  try { const l = await dns.lookup(h, { all: true }); return l.length > 0 && l.every(x => isPublic(x.address)); } catch (e) { return !!process.versions.electron; }
+}
+const words = async (r, max) => { const b = []; let n = 0; for await (const c of r.body) { b.push(c); n += c.length; if (n > max) break; } return Buffer.concat(b).toString('utf8'); };
+const MAIN_PICTURE = /<meta\b[^>]*\b(?:property|name)\s*=\s*["'](?:og:image(?::secure_url|:url)?|twitter:image(?::src)?)["'][^>]*>/i;
+async function picture(raw, res, web) {
+  let u, page = false; try { u = new URL(web ? String(raw).replace(/^http:/i, 'https:') : raw); } catch (e) { throw new Bad(400, 'That address is not valid.'); }
+  for (let hop = 0; hop < 6; hop++) {
+    if (!(web ? await outside(u) : allowed(u))) throw new Bad(403, web ? 'That address cannot be used. It must belong to a public website and begin with https://' : 'Pictures can only come from the listed sources.');
+    let r; try { r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': web ? `Mozilla/5.0 (compatible; SmArt/${VERSION}; +https://www.vrraisal.com)` : `SmArt/${VERSION} (https://www.vrraisal.com)`, accept: web ? 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,text/html;q=0.5' : 'image/*' }, signal: AbortSignal.timeout(30000) }); } catch (e) { throw new Bad(502, 'That picture could not be downloaded.'); }
+    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u); continue; }
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(); if (!r.ok) throw new Bad(r.status === 429 ? 429 : 502, web && [401, 403].includes(r.status) ? 'That website does not hand out its pictures. Copy the picture itself there, and press Ctrl+V in SmArt.' : 'That picture could not be downloaded.');
+    /* The address of a page: take the picture the page itself names as its main one. */
+    if (web && !page && /^(text\/html|application\/xhtml\+xml)$/.test(type)) { const m = MAIN_PICTURE.exec(await words(r, 6e5)), a = m && /\bcontent\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(m[0]); if (!a) throw new Bad(415, 'That is the address of a page, and the page names no picture. Right-click the picture there and copy its own address.'); page = true; try { u = new URL((a[1] || a[2]).replace(/&amp;/g, '&'), u); u.protocol = 'https:'; } catch (e) { throw new Bad(415, 'No picture was found on that page.'); } continue; }
+    if (!/^image\/(png|jpe?g|webp|gif|avif|bmp)$/.test(type)) throw new Bad(415, 'That address is not a picture.');
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' }); return pipeline(Readable.fromWeb(r.body), limited(6e7), res);
+  }
+  throw new Bad(502, 'That picture moved too often.');
+}
+
+/* ---- search engines that officially answer programs: Brave with a key, and a SearXNG of one's own ---- */
+const webUrl = (x, base) => { try { const u = new URL(x, base); return /^https?:$/.test(u.protocol) ? u.href.replace(/^http:/, 'https:') : ''; } catch (e) { return ''; } };
+const ASK = {
+  async brave({ q, key, country, safe }) {
+    if (!/^[\w.-]{10,200}$/.test(key)) throw new Bad(401, 'This key does not look right. Copy it again from the Brave Search API page.');
+    const go = c => fetch('https://api.search.brave.com/res/v1/images/search?' + new URLSearchParams({ q: q.slice(0, 400), count: '60', country: c, safesearch: safe ? 'strict' : 'off' }), { headers: { accept: 'application/json', 'x-subscription-token': key }, signal: AbortSignal.timeout(15000) });
+    let r = await go(country); if (r.status === 422 && country !== 'ALL') r = await go('ALL'); if ([401, 403, 422].includes(r.status)) throw new Bad(401, 'Brave did not accept the key. Check it in Settings.'); if (r.status === 429) throw new Bad(429, 'The searches of this key are used up for now.'); if (!r.ok) throw new Bad(502, 'Brave Search is not answering right now.');
+    return (JSON.parse(await words(r, 6e6)).results || []).map(x => ({ title: x.title, page: webUrl(x.url), thumb: webUrl((x.thumbnail || {}).src), full: webUrl((x.properties || {}).url), w: +(x.properties || {}).width || +(x.thumbnail || {}).width || 0, h: +(x.properties || {}).height || +(x.thumbnail || {}).height || 0, site: x.source }));
+  },
+  async searxng({ q, page, key, safe }) {
+    let u; try { u = new URL(key.replace(/\/+(search)?\/*$/, '') + '/search'); } catch (e) { u = null; } if (!u || !/^https?:$/.test(u.protocol)) throw new Bad(400, 'Give the address of your SearXNG in Settings, for example http://localhost:8888'); u.search = new URLSearchParams({ q, categories: 'images', format: 'json', pageno: String(page + 1), safesearch: safe ? '2' : '0' });
+    let r; try { r = await fetch(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20000) }); } catch (e) { throw new Bad(502, 'Your SearXNG cannot be reached. Is it running?'); }
+    if (r.status === 403) throw new Bad(403, 'This SearXNG does not answer programs. Its owner must add “json” to the formats in settings.yml.'); if (r.status === 429) throw new Bad(429, 'This SearXNG is busy. Try again in a minute.'); let j; try { j = r.ok ? JSON.parse(await words(r, 8e6)) : null; } catch (e) { j = null; } if (!j) throw new Bad(502, 'There is no SearXNG at that address.');
+    return (j.results || []).filter(x => x.img_src).map(x => { const s = /(\d{2,5})\s*[x×]\s*(\d{2,5})/.exec(x.resolution || '') || []; return { title: x.title, page: webUrl(x.url), thumb: webUrl(x.thumbnail_src || x.img_src, u), full: webUrl(x.img_src, u), w: +s[1] || 0, h: +s[2] || 0, site: x.source }; });
+  }
+};
+async function ask(j) {
+  const q = String(j.q || '').trim().slice(0, 300), id = String(j.engine); if (!q || !Object.hasOwn(ASK, id)) throw new Bad(400, 'That search is not known.');
+  const l = await ASK[id]({ q, page: Math.min(20, Math.max(0, +j.page || 0)), key: String(j.key || '').trim(), country: /^[A-Z]{2}$/.test(j.country) ? j.country : 'ALL', safe: j.safe !== false }).catch(e => { throw e instanceof Bad ? e : new Bad(502, 'That search engine is not answering right now.'); }), host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+  return { items: l.filter(x => x.thumb && x.full).slice(0, 100).map(x => ({ ...x, title: String(x.title || '').slice(0, 200), site: host(x.page) || String(x.site || '').slice(0, 80) })) };
+}
 
 const readJson = async (req, max) => { const b = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new Bad(413, 'That is too much at once.'); b.push(c); } try { return JSON.parse(Buffer.concat(b).toString('utf8') || '{}'); } catch (e) { throw new Bad(400, 'The request could not be read.'); } };
 
@@ -94,7 +142,8 @@ async function api(req, res, url) {
     /* Nothing is ever erased: removed files move to a trash folder beside the others. */
     if (m === 'DELETE') { const f = await inside(q.get('path')); if (!fs.existsSync(f)) throw new Bad(404, 'That file is no longer here.'); const d = path.join(ROOT, TRASH); await fsp.mkdir(d, { recursive: true }); await fsp.rename(f, path.join(d, Date.now() + ' ' + path.basename(f))); return send(res, 200, { ok: true }); }
   }
-  if (p === '/api/picture' && m === 'GET') return picture(q.get('url'), res);
+  if (p === '/api/picture' && m === 'GET') return picture(q.get('url'), res, q.get('from') === 'web');
+  if (p === '/api/search' && m === 'POST') return send(res, 200, await ask(await readJson(req, 1e4)));
   if (p === '/api/ai/models' && m === 'GET') return send(res, 200, await AI.models(q.get('provider')));
   if (p === '/api/paint' && m === 'POST') { const j = await readJson(req, 2e4), stop = new AbortController(); res.on('close', () => stop.abort()); if (!String(j.prompt || '').trim()) throw new Bad(400, 'Describe the picture first.'); const r = await AI.paint(j, stop.signal); return send(res, 200, r.data, { 'content-type': r.type }); }
   if (p === '/api/ai' && m === 'POST') {

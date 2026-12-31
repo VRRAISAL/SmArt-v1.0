@@ -1,0 +1,14 @@
+/* For the tests of the helper only: a small internet of its own. Loaded before the helper with NODE_OPTIONS=--import. */
+import dns from 'node:dns/promises';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), real = globalThis.fetch;
+const HOSTS = { 'pictures.site': '93.184.216.34', 'blog.site': '93.184.216.35', 'sneaky.site': '192.168.1.1', 'half.site': ['93.184.216.36', '10.0.0.5'], 'six.site': '2606:2800:220:1::1', 'home6.site': 'fd00::1', 'mapped.site': '::ffff:127.0.0.1' };
+dns.lookup = async h => { if (!HOSTS[h]) throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }); return [HOSTS[h]].flat().map(address => ({ address, family: address.includes(':') ? 6 : 4 })); };
+const say = (body, type = 'application/json', status = 200, head = {}) => new Response(typeof body === 'object' && !Buffer.isBuffer(body) ? JSON.stringify(body) : body, { status, headers: { 'content-type': type, ...head } });
+globalThis.fetch = async (input, init = {}) => {
+  const u = new URL(input), h = new Headers(init.headers); if (u.hostname === '127.0.0.1') return real(input, init); console.error('ASKED', u.href, h.get('user-agent') || '', h.get('x-subscription-token') || '');
+  if (u.hostname === 'api.search.brave.com') return h.get('x-subscription-token') !== 'BSA-good-key-123' ? say({}, undefined, 422) : u.searchParams.get('country') === 'XX' ? say({}, undefined, 422) : say({ results: [{ title: 'Lotus <b>one</b>', url: 'https://blog.site/lotus', source: 'blog.site', thumbnail: { src: 'https://imgs.search.brave.com/t1', width: 500, height: 300 }, properties: { url: 'http://pictures.site/lotus.png', width: 2000, height: 1200 } }, { title: 'No picture', url: 'https://blog.site/x' }] });
+  if (u.hostname === 'searx.site') return u.searchParams.get('q') === 'closed' ? say('Forbidden', 'text/html', 403) : u.searchParams.get('q') === 'page' ? say('<html>', 'text/html') : say({ results: [{ title: 'Diya', url: 'https://blog.site/diya', img_src: '//pictures.site/diya.png', thumbnail_src: 'https://pictures.site/t.png', resolution: '1200 x 800', source: 'x' }] });
+  if (u.pathname === '/to-home') return say('', 'text/plain', 302, { location: 'https://sneaky.site/a.png' }); if (u.pathname === '/moved') return say('', 'text/plain', 301, { location: 'https://pictures.site/lotus.png' }); if (u.pathname === '/no') return say('no', 'text/html', 403);
+  if (u.hostname === 'blog.site' && !u.pathname.endsWith('.png')) return say(u.pathname === '/empty' ? '<html><head><title>Nothing</title></head></html>' : '<html><head><meta name="twitter:card" content="x"><meta content="/big.png?a=1&amp;b=2" property="og:image"></head></html>', 'text/html; charset=utf-8'); return say(PNG, u.pathname.endsWith('.txt') ? 'text/plain' : 'image/png');
+};

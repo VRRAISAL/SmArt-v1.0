@@ -12,7 +12,7 @@ const raw = (url, headers, method = 'GET') => new Promise((ok, no) => { const u 
 const file = p => '/api/folder/file?path=' + encodeURIComponent(p);
 
 test('every part says the same version', async () => {
-  const read = f => fs.readFile(path.join(HOME, f), 'utf8'), v = JSON.parse(await read('package.json')).version; for (const f of ['server.mjs', 'lib/mcp.mjs', 'app/js/core/util.js']) assert.ok((await read(f)).includes(`'${v}'`), `${f} says another version than ${v}`);
+  const read = f => fs.readFile(path.join(HOME, f), 'utf8'), v = JSON.parse(await read('package.json')).version; assert.equal(v, '1.0.1', 'the owner keeps this number'); for (const f of ['server.mjs', 'lib/mcp.mjs', 'app/js/core/util.js']) assert.ok((await read(f)).includes(`'${v}'`), `${f} says another version than ${v}`);
   for (const f of ['desktop/package.json', 'desktop/package-lock.json']) assert.equal(JSON.parse(await read(f)).version, v, f); for (const f of ['README.md', 'SECURITY.md']) for (const m of (await read(f)).matchAll(/SmArt-Setup-([\d.]+)\.exe/g)) assert.equal(m[1], v, `${f} names another installer`);
 });
 
@@ -56,6 +56,19 @@ test('nothing outside the folder and nobody but the page can use it', async t =>
   const at = `http://localhost:${h.port}`; assert.equal((await raw(at + '/', { host: 'evil.example' })).status, 403); assert.equal((await raw(at + '/api/folder', { host: `localhost:${h.port}`, origin: 'https://evil.example', 'x-smart': h.token })).status, 403); assert.equal((await raw(at + '/..%2fserver.mjs', { host: `localhost:${h.port}` })).status >= 400, true);
   for (const u of ['http://127.0.0.1:22/', 'https://127.0.0.1/a.png', 'https://example.com/a.png', 'file:///etc/passwd', 'https://upload.wikimedia.org@evil.example/a.png']) assert.ok((await h.call('/api/picture?url=' + encodeURIComponent(u))).status >= 400, u + ' was fetched');
   const page = await h.call('/'); assert.match(page.headers.get('content-security-policy'), /script-src 'self'/); assert.equal(page.status, 200);
+});
+
+test('a picture may come from any public website, and never from this computer or its network', async t => {
+  const h = await helper({ NODE_OPTIONS: '--import=' + new URL('./fake-net.mjs', import.meta.url).href }); t.after(h.stop); const get = async (u, web = true) => { const r = await h.call('/api/picture?url=' + encodeURIComponent(u) + (web ? '&from=web' : '')); return [r.status, r.ok ? r.headers.get('content-type') : (await r.json()).error]; };
+  for (const u of ['https://pictures.site/lotus.png', 'http://pictures.site/lotus.png', 'https://pictures.site/moved', 'https://blog.site/lotus', 'https://six.site/a.png']) assert.deepEqual(await get(u), [200, 'image/png'], u);
+  for (const u of ['https://sneaky.site/a.png', 'https://half.site/a.png', 'https://home6.site/a.png', 'https://mapped.site/a.png', 'https://pictures.site/to-home', 'https://127.0.0.1/a.png', 'https://[::1]/a.png', 'https://2130706433/a.png', 'https://localhost/a.png', 'https://printer.local/a.png', 'https://intranet/a.png', 'https://pictures.site:8443/a.png', 'https://a:b' + '@pictures.site/a.png', 'file:///etc/passwd', 'https://unknown.site/a.png']) assert.equal((await get(u))[0], 403, u);
+  assert.match((await get('https://blog.site/empty'))[1], /names no picture/); assert.equal((await get('https://pictures.site/a.txt'))[0], 415); assert.match((await get('https://pictures.site/no'))[1], /Ctrl\+V/); assert.equal((await get('https://pictures.site/lotus.png', false))[0], 403, 'the listed sources stay what they are');
+});
+
+test('Brave and a SearXNG of one\'s own bring pictures from the whole web', async t => {
+  const h = await helper({ NODE_OPTIONS: '--import=' + new URL('./fake-net.mjs', import.meta.url).href }); t.after(h.stop); const ask = async o => { const r = await h.call('/api/search', { method: 'POST', body: JSON.stringify({ q: 'lotus', ...o }) }), j = await r.json(); return r.ok ? j.items : [r.status, j.error]; };
+  assert.deepEqual(await ask({ engine: 'brave', key: 'BSA-good-key-123', country: 'XX' }), [{ title: 'Lotus <b>one</b>', page: 'https://blog.site/lotus', thumb: 'https://imgs.search.brave.com/t1', full: 'https://pictures.site/lotus.png', w: 2000, h: 1200, site: 'blog.site' }]); assert.equal((await ask({ engine: 'brave', key: 'BSA-wrong-key-123' }))[0], 401); assert.equal((await ask({ engine: 'brave', key: '' }))[0], 401);
+  assert.deepEqual(await ask({ engine: 'searxng', key: 'https://searx.site/search/' }), [{ title: 'Diya', page: 'https://blog.site/diya', thumb: 'https://pictures.site/t.png', full: 'https://pictures.site/diya.png', w: 1200, h: 800, site: 'blog.site' }]); assert.match((await ask({ engine: 'searxng', key: 'https://searx.site', q: 'closed' }))[1], /json/); assert.match((await ask({ engine: 'searxng', key: 'https://searx.site', q: 'page' }))[1], /no SearXNG/); assert.equal((await ask({ engine: 'searxng', key: 'file:///x' }))[0], 400); assert.equal((await ask({ engine: 'constructor' }))[0], 400); assert.equal((await ask({ engine: 'google' }))[0], 400);
 });
 
 test('Claude, other AIs and picture makers answer through the helper, and a wrong key is explained', async t => {

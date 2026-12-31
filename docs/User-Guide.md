@@ -48,6 +48,23 @@ Save your business once under **Settings → My business**. It then appears alon
 - The maker and licence of each picture are saved beside it in `Picture credits.csv`
 - Pictures of real people may need their permission in advertising. Cartoon characters and film pictures belong to their makers: fine for a card at home, but ask before you use them on a shop board or sell them
 
+### The whole web
+
+**Web search** opens the search engines you know: Google, Microsoft Bing, Yahoo, Yandex, Baidu, Naver, Sogou, DuckDuckGo, Brave, Startpage, Mojeek, Qwant, Swisscows, Kagi, Perplexity, ChatGPT, You.com, Ecosia, Dogpile, MetaCrawler and a SearXNG of your own.
+
+1. Type your words and choose one engine, or **All my search engines**
+2. Choose pictures, pages, videos or news. Under **Filters** you can ask for a size, shape, colour, kind of picture or age, for one website only, or leave words out
+3. In the Windows program the results open beside the panel. Press **Take a picture** and click the one you want, or right-click it. SmArt fetches the large original where the engine tells its address. Mark words on a page and right-click them to use them as a message
+4. In a browser each engine opens in a new tab. Copy the picture there and press `Ctrl+V` in SmArt, or drag it onto your design. The address of a picture or a page works too
+
+**Settings → Picture sources** has a switch for every engine, safe search, free licences, country and language, and for what the web pages may remember. You can also ask the assistant: *Search Google for lotus pictures*.
+
+- Pictures on the web belong to whoever made them. SmArt cannot know their licence and writes "Licence not known" beside them. Look at the picture's own page before you print or sell it
+- Google and Microsoft no longer let other programs fetch their pictures, so their own pages open. Two engines can also show their pictures inside **Search**: Brave Search with a key (it asks for a payment card) and your own SearXNG (add `json` to `search: formats:` in its `settings.yml`)
+- Google lets nobody sign in inside another program. Use **Open in my own browser** for that
+- `F6` moves between the web page and SmArt when you use no mouse
+- Petal Search was closed by its maker in 2023
+
 **My pictures** shows what you saved from search separately from all pictures, finished designs and editable designs. Tap a picture for its tools; tick several to do one job on all of them. Pictures named in a series, such as `Rose_01.jpg` and `Rose_02.jpg`, or kept in one subfolder, become a set you open with one tap.
 
 | Tool | What it does |

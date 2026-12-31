@@ -7,17 +7,18 @@ import os from 'node:os';
 import path from 'node:path';
 import './net.mjs';
 import { check } from './check.mjs';
+import { smallBrowser } from './web.mjs';
 
 const HERE = import.meta.dirname, WIN = process.platform === 'win32', ORIGIN = 'http://localhost:4870', SITE = 'https://www.vrraisal.com';
 const has = n => process.argv.includes('--' + n), given = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : ''; };
 /* --check tries everything once, writes a report and closes. It uses settings of its own, so it never touches yours. */
 const CHECK = has('check'), read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return {}; } };
-/* --data=<folder> keeps everything of this start in that folder and opens no other program: for the tests. */
+/* --data=<folder> keeps everything of this start in that folder and opens no other program: for the tests. --names= then adds made-up websites. */
 const TRIAL = !!given('data'); if (TRIAL) app.setPath('userData', path.resolve(given('data')));
 const launch = async f => (TRIAL || CHECK ? '' : shell.openPath(f)), downloads = () => { if (!TRIAL && !CHECK) return app.getPath('downloads'); const d = path.join(app.getPath('userData'), 'Downloads'); fs.mkdirSync(d, { recursive: true }); return d; };
 const usual = read(path.join(app.getPath('userData'), 'smart.config.json'));
 if (CHECK) { app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'SmArt check '))); fs.writeFileSync(path.join(app.getPath('userData'), 'smart.config.json'), JSON.stringify({ home: usual.home, folder: usual.folder })); }
-const DATA = app.getPath('userData'), CONFIG = path.join(DATA, 'smart.config.json'), config = read(CONFIG); fs.mkdirSync(DATA, { recursive: true });
+const BUILT = read(path.join(HERE, '..', 'package.json')).built || '', DATA = app.getPath('userData'), CONFIG = path.join(DATA, 'smart.config.json'), config = read(CONFIG); fs.mkdirSync(DATA, { recursive: true });
 
 /* A short diary for when something goes wrong. Never holds keys, words or pictures. */
 const LOG = path.join(DATA, 'smart.log'), tidy = s => String(s).replaceAll(os.homedir(), '~');
@@ -68,10 +69,10 @@ if (config.simple || has('simple')) app.disableHardwareAcceleration();
 const { listen, desk, folder, settings, keep } = await import('../server.mjs');
 const port = await listen(+process.env.PORT || 4870);
 /* The page always sees the same address, whichever port was free. Its settings belong to that address. */
-app.commandLine.appendSwitch('host-resolver-rules', `MAP localhost:4870 127.0.0.1:${port}`);
+app.commandLine.appendSwitch('host-resolver-rules', [`MAP localhost:4870 127.0.0.1:${port}`, TRIAL && given('names')].filter(Boolean).join(', '));
 Object.assign(settings(), { home, port, noted: config.noted }); await keep().catch(log);
 Object.assign(desk, { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1', SMART_APP: process.execPath, SMART_CONFIG: CONFIG, SMART_HOME: home }, open: () => front() });
-log('Start', { version: app.getVersion(), electron: process.versions.electron, system: `${os.type()} ${os.release()} ${os.arch()}`, port });
+log('Start', { version: app.getVersion(), built: BUILT, electron: process.versions.electron, system: `${os.type()} ${os.release()} ${os.arch()}`, port });
 
 /* ---- the window ---- */
 let win = null, last = '', report = settings().report || ''; const faults = [], SEEN = path.join(DATA, 'window.json');
@@ -84,14 +85,15 @@ function open() {
   c.on('render-process-gone', async (e, d) => { log('Window stopped', d); if (d.reason === 'clean-exit' || CHECK || w.isDestroyed()) return; const { response } = await dialog.showMessageBox(w, { type: 'warning', title: 'SmArt', message: 'SmArt’s window stopped working.', detail: 'Your last design was kept. SmArt can open it again.', buttons: ['Open again', 'Close SmArt'], defaultId: 0, cancelId: 1 }); if (response) app.quit(); else w.loadURL(ORIGIN + '/'); });
   /* The design on the page is kept before the window goes. */
   let bye = false; w.on('close', async e => { if (bye) return; e.preventDefault(); bye = true; try { if (!w.isMinimized()) fs.writeFileSync(SEEN, JSON.stringify({ ...w.getNormalBounds(), max: w.isMaximized() })); } catch (x) { log(x); } await Promise.race([c.isCrashed() ? 0 : c.executeJavaScript('window.SmArt&&SmArt.App&&SmArt.App.doc?SmArt.Drafts.keep(SmArt.App.doc).then(()=>1,()=>0):0').catch(() => 0), new Promise(r => { setTimeout(r, 2500); })]); session.defaultSession.flushStorageData(); if (!w.isDestroyed()) w.destroy(); });
-  w.on('closed', () => { if (win === w) win = null; });
+  w.on('closed', () => { web.close(); if (win === w) win = null; }); c.on('did-start-navigation', x => { if (x.isMainFrame && !x.isSameDocument) web.close(); });
   c.on('context-menu', (e, p) => { const m = []; if (p.isEditable) m.push({ role: 'undo', label: 'Undo' }, { type: 'separator' }, { role: 'cut', label: 'Cut', enabled: p.editFlags.canCut }, { role: 'copy', label: 'Copy', enabled: p.editFlags.canCopy }, { role: 'paste', label: 'Paste', enabled: p.editFlags.canPaste }, { type: 'separator' }, { role: 'selectAll', label: 'Select all' }); else if (p.selectionText.trim()) m.push({ role: 'copy', label: 'Copy' }); else if (/^https:/.test(p.linkURL)) m.push({ label: 'Open in the browser', click: () => outside(p.linkURL) }); if (m.length) Menu.buildFromTemplate(m).popup({ window: w }); });
   w.loadURL(ORIGIN + '/').catch(x => { log(x); if (!CHECK) dialog.showErrorBox('SmArt', 'SmArt’s page could not be opened. Close SmArt and open it again. If that does not help, install it again.'); }); return w;
 }
 const mine = url => { try { return new URL(url).origin === ORIGIN; } catch (e) { return false; } };
 /* Links to other sites open in the usual browser. */
-const outside = url => { try { const u = new URL(url); if (u.protocol === 'https:' && !TRIAL && !CHECK) shell.openExternal(u.href).catch(log); } catch (e) { /* not an address */ } };
-app.on('web-contents-created', (e, c) => { c.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; }); for (const n of ['will-navigate', 'will-redirect', 'will-frame-navigate']) c.on(n, x => { if (!mine(x.url) && x.url !== 'about:blank') { x.preventDefault(); if (n === 'will-navigate') outside(x.url); } }); c.on('will-attach-webview', x => x.preventDefault()); });
+const outside = (url, plain) => { try { const u = new URL(url); if ((u.protocol === 'https:' || (plain && u.protocol === 'http:')) && !TRIAL && !CHECK) shell.openExternal(u.href).catch(log); } catch (e) { /* not an address */ } };
+const web = smallBrowser({ win: () => (win && !win.isDestroyed() ? win : null), send: x => { if (win && !win.isDestroyed()) win.webContents.send('smart:web', x); }, outside, log });
+app.on('web-contents-created', (e, c) => { c.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; }); for (const n of ['will-navigate', 'will-redirect', 'will-frame-navigate']) c.on(n, x => { if (web.has(c)) { if (n !== 'will-frame-navigate' && !web.may(x.url)) x.preventDefault(); return; } if (!mine(x.url) && x.url !== 'about:blank') { x.preventDefault(); if (n === 'will-navigate') outside(x.url); } }); c.on('will-attach-webview', x => x.preventDefault()); });
 
 function menu() {
   const go = what => () => { front(); if (win) win.webContents.send('smart:do', what); };
@@ -109,9 +111,9 @@ const shortcut = () => { if (!WIN) return null; try { const s = shell.readShortc
 /* Reports lie beside the person's pictures, where they are easy to find. */
 const reports = () => { for (const d of [isDir(home) && path.resolve(home) !== folder() ? path.join(home, 'Reports') : '', path.join(DATA, 'Reports')]) if (d) try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch (e) { /* the next one */ } return DATA; };
 let checking = null;
-const runCheck = (o = {}) => checking || (checking = check({ app, win, folder, home, port, log, faults, shortcut, tidy, dir: given('report') ? path.resolve(given('report')) : reports(), step: s => { if (win && !win.isDestroyed()) win.webContents.send('smart:step', s); if (CHECK) log(`${s.i}/${s.n} ${s.name}`); }, ...o }).then(async r => { report = r.file; settings().report = r.file; settings().checked = { at: Date.now(), ok: r.ok, good: r.good, bad: r.bad }; await keep().catch(log); return r; }).finally(() => { checking = null; }));
+const runCheck = (o = {}) => checking || (checking = check({ app, built: BUILT, win, web, folder, home, port, log, faults, shortcut, tidy, dir: given('report') ? path.resolve(given('report')) : reports(), step: s => { if (win && !win.isDestroyed()) win.webContents.send('smart:step', s); if (CHECK) log(`${s.i}/${s.n} ${s.name}`); }, ...o }).then(async r => { report = r.file; settings().report = r.file; settings().checked = { at: Date.now(), ok: r.ok, good: r.good, bad: r.bad }; await keep().catch(log); return r; }).finally(() => { checking = null; }));
 const DO = {
-  info: async () => ({ version: app.getVersion(), folder: folder(), home: tidy(home), simple: !!settings().simple, shortcut: shortcut(), checked: settings().checked || null, report: !!report && fs.existsSync(report), windows: WIN }),
+  info: async () => ({ version: app.getVersion(), built: BUILT, folder: folder(), home: tidy(home), simple: !!settings().simple, shortcut: shortcut(), checked: settings().checked || null, report: !!report && fs.existsSync(report), windows: WIN }),
   'pick-folder': async () => { const r = await dialog.showOpenDialog(win, { title: 'Where SmArt keeps and finds your pictures', buttonLabel: 'Use this folder', defaultPath: isDir(folder()) ? folder() : isDir(home) ? home : app.getPath('pictures'), properties: ['openDirectory', 'createDirectory', 'promptToCreate'] }); return r.canceled ? '' : r.filePaths[0] || ''; },
   'open-folder': async () => !(await launch(folder())),
   'show-download': async () => { if (last && fs.existsSync(last) && !TRIAL) shell.showItemInFolder(last); else await launch(downloads()); return true; },
@@ -120,6 +122,7 @@ const DO = {
   /* The file with the keys for AI services, on this computer only. */
   keys: async () => { const f = path.join(DATA, '.env'); if (!fs.existsSync(f)) await fsp.copyFile(path.join(HERE, '..', '.env.example'), f); if (WIN && !TRIAL) spawn('notepad.exe', [f], { detached: true, stdio: 'ignore' }).on('error', log).unref(); else await launch(f); return true; },
   restart: async () => leave(true), simple: async on => { settings().simple = !!on; await keep(); return leave(true); },
+  'web-open': async (id, url, fresh, cookies) => web.open(id, url, fresh, cookies), 'web-place': async r => web.place(r), 'web-act': async (what, arg) => web.act(what, arg),
   check: async () => { const r = await runCheck(); return { ok: r.ok, good: r.good, bad: r.bad, notes: r.notes, lines: r.lines, name: path.basename(r.file), place: tidy(path.dirname(r.file)) }; },
   'open-report': async () => !!report && !(await launch(report))
 };

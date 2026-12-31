@@ -1,3 +1,4 @@
+/* The version number stays; `built` tells two builds of it apart. */
 /* Builds the Windows program. In this folder: npm ci, then npm run build. The result is dist/SmArt-Setup-<version>.exe and its checksum.
    SMART_FAST=1 packs quickly and large, for tries. --stage only collects the program's files, to try them with: electron dist/stage */
 import crypto from 'node:crypto';
@@ -9,8 +10,8 @@ const { version } = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json')
 
 await fs.rm(STAGE, { recursive: true, force: true }); await fs.mkdir(path.join(STAGE, 'desktop'), { recursive: true });
 for (const f of ['app', 'lib', 'server.mjs', '.env.example', 'LICENSE', 'docs/licences', 'THIRD-PARTY-NOTICES.md', 'PRIVACY.md']) await fs.cp(path.join(ROOT, f), path.join(STAGE, f), { recursive: true });
-for (const f of ['main.mjs', 'net.mjs', 'check.mjs', 'preload.cjs', 'icon.ico', 'icon.png']) await fs.cp(path.join(HERE, f), path.join(STAGE, 'desktop', f));
-await fs.writeFile(path.join(STAGE, 'package.json'), JSON.stringify({ name: 'smart', productName: 'SmArt', version, description: 'SmArt', author: { name: MAKER, url: SITE }, homepage: SITE, license: 'MIT', type: 'module', main: 'desktop/main.mjs' }, null, 2) + '\n');
+for (const f of ['main.mjs', 'net.mjs', 'check.mjs', 'web.mjs', 'preload.cjs', 'icon.ico', 'icon.png']) await fs.cp(path.join(HERE, f), path.join(STAGE, 'desktop', f));
+await fs.writeFile(path.join(STAGE, 'package.json'), JSON.stringify({ name: 'smart', productName: 'SmArt', version, description: 'SmArt', author: { name: MAKER, url: SITE }, homepage: SITE, license: 'MIT', type: 'module', main: 'desktop/main.mjs', built: new Date().toISOString().slice(0, 16) + 'Z' }, null, 2) + '\n');
 console.log('Collected', path.relative(ROOT, STAGE)); if (process.argv.includes('--stage')) process.exit(0);
 
 const { build, Platform, Arch } = await import('electron-builder');

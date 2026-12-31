@@ -1,5 +1,6 @@
 # Builds the Windows installer from this source code, tries it on a real Windows computer and publishes it.
-# To start it: Actions, Release, Run workflow. The version is the one in package.json.
+# To start it: Actions, Release, Run workflow. The version is the one in package.json. When it is published already,
+# the release is renewed: new installer, new text and new source code under the same version number.
 name: Release
 on:
   workflow_dispatch:
@@ -16,12 +17,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - name: Is this version new?
+      - name: Which version?
         shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          tag="v$(node -p "require('./package.json').version")"; echo "TAG=$tag" >> "$GITHUB_ENV"
-          if gh release view "$tag" > /dev/null 2>&1; then echo "::error::$tag is published already. Raise the version in package.json first."; exit 1; fi
+        run: echo "TAG=v$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
       - name: Build the installer
         run: npm ci --no-audit --no-fund && npm run build
         working-directory: desktop
@@ -47,4 +45,9 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           { cat .github/release-notes.md; printf '\n## Checksum (SHA-256)\n\n```text\n%s\n```\n' "$(tr -d '\r' < dist/SHA256SUMS.txt)"; } > notes.md
-          gh release create "$TAG" dist/SmArt-Setup-*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "SmArt $TAG" --notes-file notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then gh release delete "$TAG" --cleanup-tag --yes; sleep 5; fi
+          for try in 1 2 3 4; do
+            if gh release create "$TAG" dist/SmArt-Setup-*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "SmArt $TAG" --notes-file notes.md --latest; then exit 0; fi
+            sleep 15; gh release delete "$TAG" --yes > /dev/null 2>&1 || true
+          done
+          echo "::error::The release could not be published. Run this workflow again."; exit 1

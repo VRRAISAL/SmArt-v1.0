@@ -1,6 +1,6 @@
 /* Small helpers shared by every part of SmArt. */
 (function (S) {
-  S.VERSION = '1.0.2';
+  S.VERSION = '1.0.1';
   S.clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   S.lerp = (a, b, t) => a + (b - a) * t;
   S.uid = (p = 'l') => p + Math.random().toString(36).slice(2, 9);
